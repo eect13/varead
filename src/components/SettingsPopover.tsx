@@ -1,5 +1,9 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { RotateCcw, Sparkles, Volume2 } from 'lucide-react';
+import {
+  PAGE_FOOTER_MODE_META,
+  PAGE_FOOTER_MODE_ORDER,
+} from '../data/pageFooter';
 import { getTtsEngineSpec, resolveActiveTtsEngine } from '../data/ttsEngines';
 import { playPageTurnSound } from '../data/pageTurnSound';
 import { AI_PRESETS } from '../platform/aiClient';
@@ -8,6 +12,7 @@ import {
   DEFAULT_SETTINGS,
   FontFamilyMode,
   PageFlipAnimation,
+  PageNumberAlign,
   ReaderSettings,
   THEME_META,
   ThemeMode,
@@ -101,6 +106,9 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
   const currentFlip = settings.pageFlipAnimation ?? DEFAULT_SETTINGS.pageFlipAnimation ?? 'flip';
   const currentEbookMode = settings.ebookReadingMode ?? 'paginated';
   const currentArrowNav = settings.arrowNavMode ?? 'page';
+  const currentFooterMode = settings.pageFooterMode ?? DEFAULT_SETTINGS.pageFooterMode ?? 'classic';
+  const currentFooterAlign: PageNumberAlign =
+    settings.pageNumberAlign ?? DEFAULT_SETTINGS.pageNumberAlign ?? 'outer';
   const hasModifiedDefaults =
     settings.theme !== DEFAULT_SETTINGS.theme ||
     settings.pdfSmartDark !== DEFAULT_SETTINGS.pdfSmartDark ||
@@ -118,7 +126,9 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
     Boolean(settings.upDownArrowNav) !== Boolean(DEFAULT_SETTINGS.upDownArrowNav) ||
     currentFlip !== DEFAULT_SETTINGS.pageFlipAnimation ||
     Boolean(settings.spreadCoverPage) !== Boolean(DEFAULT_SETTINGS.spreadCoverPage) ||
-    Boolean(settings.pageTurnSound) !== Boolean(DEFAULT_SETTINGS.pageTurnSound);
+    Boolean(settings.pageTurnSound) !== Boolean(DEFAULT_SETTINGS.pageTurnSound) ||
+    currentFooterMode !== DEFAULT_SETTINGS.pageFooterMode ||
+    currentFooterAlign !== DEFAULT_SETTINGS.pageNumberAlign;
 
   const handleResetAllDefaults = () => {
     onChange({
@@ -139,6 +149,8 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
       pageFlipAnimation: DEFAULT_SETTINGS.pageFlipAnimation,
       spreadCoverPage: DEFAULT_SETTINGS.spreadCoverPage,
       pageTurnSound: DEFAULT_SETTINGS.pageTurnSound,
+      pageFooterMode: DEFAULT_SETTINGS.pageFooterMode,
+      pageNumberAlign: DEFAULT_SETTINGS.pageNumberAlign,
     });
   };
 
@@ -316,6 +328,47 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
               onChange={(e) => onChange({ contentMaxWidth: Number(e.target.value) })}
               data-varead-slider-measure="true"
             />
+          </div>
+
+          <div className="popover-group">
+            <div className="popover-label">Page Footer</div>
+            <div className="segmented" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+              {PAGE_FOOTER_MODE_ORDER.map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={`seg-btn ${currentFooterMode === mode ? 'active' : ''}`}
+                  onClick={() => onChange({ pageFooterMode: mode })}
+                  data-varead-footer-mode={mode}
+                  title={PAGE_FOOTER_MODE_META[mode].label}
+                >
+                  {PAGE_FOOTER_MODE_META[mode].shortLabel}
+                </button>
+              ))}
+            </div>
+            {currentFooterMode !== 'hidden' && (
+              <div style={{ marginTop: 6 }}>
+                <div className="popover-label" style={{ marginBottom: 4 }}>Page # Position</div>
+                <div className="segmented" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                  <button
+                    type="button"
+                    className={`seg-btn ${currentFooterAlign === 'outer' ? 'active' : ''}`}
+                    onClick={() => onChange({ pageNumberAlign: 'outer' })}
+                    data-varead-footer-align="outer"
+                  >
+                    Outer Corners
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn ${currentFooterAlign === 'center' ? 'active' : ''}`}
+                    onClick={() => onChange({ pageNumberAlign: 'center' })}
+                    data-varead-footer-align="center"
+                  >
+                    Centered
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="popover-group">

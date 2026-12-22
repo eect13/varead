@@ -34,6 +34,7 @@ import {
   type SplitDirection,
 } from './data/deskPanes';
 import { canStepFixedSpread, stepFixedSpreadPage } from './data/navigationDirection';
+import { cyclePageFooterMode, PAGE_FOOTER_MODE_META } from './data/pageFooter';
 import { installAudioUnlockListeners } from './data/pageTurnSound';
 import { getTtsEngineSpec, resolveActiveTtsEngine } from './data/ttsEngines';
 import type { TtsEngineId } from './types/reader';
@@ -422,6 +423,12 @@ export const App: React.FC = () => {
       },
     }));
   }, []);
+
+  const handleCyclePageFooterMode = useCallback(() => {
+    const nextMode = cyclePageFooterMode(persisted.settings.pageFooterMode);
+    updateSettings({ pageFooterMode: nextMode });
+    pushToast(PAGE_FOOTER_MODE_META[nextMode].toast);
+  }, [persisted.settings.pageFooterMode, updateSettings, pushToast]);
 
   const updateTab = useCallback((tabId: string, updater: (t: TabState) => TabState) => {
     setTabs((prev) => prev.map((t) => (t.tabId === tabId ? updater(t) : t)));
@@ -1547,6 +1554,12 @@ export const App: React.FC = () => {
       { id: 'nav-page', label: 'Arrow Navigation: By Book Page (←/→)', run: () => updateSettings({ arrowNavMode: 'page' }) },
       { id: 'nav-chapter', label: 'Arrow Navigation: By Chapter (←/→)', run: () => updateSettings({ arrowNavMode: 'chapter' }) },
       { id: 'grain-toggle', label: persisted.settings.paperGrain ? 'Disable Paper Texture' : 'Enable Paper Texture', run: () => updateSettings({ paperGrain: !persisted.settings.paperGrain }) },
+      { id: 'footer-classic', label: 'Page Footer: Classic Book', run: () => updateSettings({ pageFooterMode: 'classic' }) },
+      { id: 'footer-page-only', label: 'Page Footer: Page Only', run: () => updateSettings({ pageFooterMode: 'page-only' }) },
+      { id: 'footer-detailed', label: 'Page Footer: Detailed', run: () => updateSettings({ pageFooterMode: 'detailed' }) },
+      { id: 'footer-hidden', label: 'Page Footer: Hidden', run: () => updateSettings({ pageFooterMode: 'hidden' }) },
+      { id: 'footer-align-outer', label: 'Page Number Position: Outer Corners', run: () => updateSettings({ pageNumberAlign: 'outer' }) },
+      { id: 'footer-align-center', label: 'Page Number Position: Centered', run: () => updateSettings({ pageNumberAlign: 'center' }) },
       { id: 'ruler-toggle', label: persisted.settings.readingRuler ? 'Disable Reading Ruler' : 'Enable Reading Ruler', run: () => updateSettings({ readingRuler: !persisted.settings.readingRuler }) },
       { id: 'cefr-off', label: 'Vocabulary Highlighting (CEFR): Off', run: () => updateSettings({ cefrThreshold: 'off' }) },
       { id: 'cefr-b2', label: 'Vocabulary Highlighting (CEFR): B2+', run: () => updateSettings({ cefrThreshold: 'B2' }) },
@@ -1880,6 +1893,7 @@ export const App: React.FC = () => {
         onPaneDragStart={(dragId) => setDraggingPaneId(dragId)}
         onPaneDragEnd={() => setDraggingPaneId(null)}
         onClosePane={effectiveDeskCount > 1 ? () => handleClosePane(pid) : undefined}
+        onCyclePageFooterMode={handleCyclePageFooterMode}
       />
     );
   };

@@ -21,6 +21,10 @@ export type ArrowNavMode = 'page' | 'chapter';
 
 export type PageFlipAnimation = 'slide' | 'flip' | 'fade' | 'none';
 
+export type PageFooterMode = 'classic' | 'page-only' | 'detailed' | 'hidden';
+
+export type PageNumberAlign = 'outer' | 'center';
+
 export type EbookViewMode = 'paginated' | 'scroll';
 
 export type FitMode = 'width' | 'page' | 'custom';
@@ -250,6 +254,8 @@ export interface ReaderSettings {
   pageFlipAnimation?: PageFlipAnimation;
   spreadCoverPage?: boolean;
   pageTurnSound?: boolean;
+  pageFooterMode?: PageFooterMode;
+  pageNumberAlign?: PageNumberAlign;
   aiConfig: AiProviderConfig;
   ttsConfig: TtsConfig;
 }
@@ -371,6 +377,8 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   pageFlipAnimation: 'flip',
   spreadCoverPage: false,
   pageTurnSound: false,
+  pageFooterMode: 'classic',
+  pageNumberAlign: 'outer',
   aiConfig: DEFAULT_AI_CONFIG,
   ttsConfig: DEFAULT_TTS_CONFIG,
 };

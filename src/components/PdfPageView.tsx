@@ -1,15 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import { computePdfSearchRects, hitTestAnnotationAtPoint } from '../data/highlightRects';
+import { resolveFixedBadgeLayout } from '../data/pageFooter';
 import { extractSentenceAround } from '../data/ttsRangeFinder';
 import { renderPdfPageToDom } from '../parsers/pdfEngine';
-import type { Annotation, HighlightRect, WordLookupRequest } from '../types/reader';
+import type {
+  Annotation,
+  HighlightRect,
+  PageFooterMode,
+  PageNumberAlign,
+  WordLookupRequest,
+} from '../types/reader';
 
 export interface PdfPageViewProps {
   pdf: PDFDocumentProxy;
   docId: string;
   docTitle: string;
   pageNumber: number;
+  totalPages?: number;
+  pageFooterMode?: PageFooterMode;
+  pageNumberAlign?: PageNumberAlign;
+  spreadSide?: 'single' | 'left' | 'right';
   pageText: string;
   scale: number;
   smartDark: boolean;
@@ -21,6 +32,7 @@ export interface PdfPageViewProps {
   onSelectAnnotation?: (ann: Annotation, x: number, y: number) => void;
   onLookupWord: (req: WordLookupRequest) => void;
   onCanvasReady?: (pageNumber: number, canvas: HTMLCanvasElement) => void;
+  onCyclePageFooterMode?: () => void;
 }
 
 export const PdfPageView: React.FC<PdfPageViewProps> = ({
@@ -28,6 +40,10 @@ export const PdfPageView: React.FC<PdfPageViewProps> = ({
   docId,
   docTitle,
   pageNumber,
+  totalPages,
+  pageFooterMode = 'classic',
+  pageNumberAlign = 'outer',
+  spreadSide = 'single',
   pageText,
   scale,
   smartDark,
@@ -39,6 +55,7 @@ export const PdfPageView: React.FC<PdfPageViewProps> = ({
   onSelectAnnotation,
   onLookupWord,
   onCanvasReady,
+  onCyclePageFooterMode,
 }) => {
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -239,7 +256,30 @@ export const PdfPageView: React.FC<PdfPageViewProps> = ({
         onClick={handleTextLayerClick}
         onDoubleClick={handleTextLayerDoubleClick}
       />
-      <span className="page-badge-corner">p. {pageNumber}</span>
+      {(() => {
+        const badge = resolveFixedBadgeLayout(
+          pageFooterMode,
+          pageNumberAlign,
+          pageNumber,
+          totalPages ?? pageNumber,
+          spreadSide
+        );
+        if (!badge.visible) return null;
+        return (
+          <button
+            type="button"
+            className={`page-badge-corner pos-${badge.position} mode-${pageFooterMode}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onCyclePageFooterMode?.();
+            }}
+            title="Click to cycle page number style"
+            data-varead-fixed-badge="true"
+          >
+            {badge.text}
+          </button>
+        );
+      })()}
       {errorMsg && (
         <div
           style={{

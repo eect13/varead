@@ -37,6 +37,11 @@ import {
 } from '../data/navigationDirection';
 import { playPageTurnSound } from '../data/pageTurnSound';
 import {
+  PAGE_FOOTER_MODE_META,
+  resolveFixedBadgeLayout,
+  resolveSpreadVisualPages,
+} from '../data/pageFooter';
+import {
   applyReflowHighlights,
   applySearchHighlights,
 } from '../data/reflowHighlights';
@@ -122,6 +127,7 @@ interface ReaderPaneProps {
   onPaneDragStart?: (paneId: PaneId) => void;
   onPaneDragEnd?: () => void;
   onClosePane?: () => void;
+  onCyclePageFooterMode?: () => void;
 }
 
 interface BookFlipSnapshot {
@@ -230,6 +236,7 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
   onPaneDragStart,
   onPaneDragEnd,
   onClosePane,
+  onCyclePageFooterMode,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -2787,6 +2794,10 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
                     docId={doc.id}
                     docTitle={doc.title}
                     pageNumber={pageNum}
+                    totalPages={doc.totalPages}
+                    pageFooterMode={settings.pageFooterMode ?? 'classic'}
+                    pageNumberAlign={settings.pageNumberAlign ?? 'outer'}
+                    spreadSide="single"
                     pageText={doc.pageTexts[pageNum - 1] ?? ''}
                     scale={effectivePdfScale}
                     smartDark={settings.pdfSmartDark}
@@ -2804,6 +2815,7 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
                     onSelectAnnotation={onSelectAnnotation}
                     onLookupWord={onLookupWord}
                     onCanvasReady={handlePdfCanvasReady}
+                    onCyclePageFooterMode={onCyclePageFooterMode}
                   />
                 ))}
               </div>
@@ -2865,32 +2877,49 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
                         className={`${isSpreadView ? 'media-book-spread' : 'pages-stack'} ${fixedAnimClass}`.trim()}
                         data-rtl={isRtlNav ? 'true' : 'false'}
                       >
-                        {visiblePages.map((pageNum) => (
-                          <PdfPageView
-                            key={`${doc.id}-p${pageNum}`}
-                            pdf={pdfProxy}
-                            docId={doc.id}
-                            docTitle={doc.title}
-                            pageNumber={pageNum}
-                            pageText={doc.pageTexts[pageNum - 1] ?? ''}
-                            scale={effectivePdfScale}
-                            smartDark={settings.pdfSmartDark}
-                            softDim={settings.pdfSoftImages}
-                            pageAnnotations={annotationsByPage.get(pageNum) ?? []}
-                            searchQuery={activeSearchQuery}
-                            activeOccurrenceInPage={
-                              activeSearchMatch?.page === pageNum
-                                ? activeSearchMatch.occurrenceInPage
-                                : undefined
-                            }
-                            activeTtsSentence={
-                              pageNum === tab.currentPage ? activeTtsSentence : null
-                            }
-                            onSelectAnnotation={onSelectAnnotation}
-                            onLookupWord={onLookupWord}
-                            onCanvasReady={handlePdfCanvasReady}
-                          />
-                        ))}
+                        {visiblePages.map((pageNum, idx) => {
+                          const spreadSide: 'single' | 'left' | 'right' =
+                            visiblePages.length <= 1
+                              ? 'single'
+                              : !isRtlNav
+                                ? idx === 0
+                                  ? 'left'
+                                  : 'right'
+                                : idx === 0
+                                  ? 'right'
+                                  : 'left';
+                          return (
+                            <PdfPageView
+                              key={`${doc.id}-p${pageNum}`}
+                              pdf={pdfProxy}
+                              docId={doc.id}
+                              docTitle={doc.title}
+                              pageNumber={pageNum}
+                              totalPages={doc.totalPages}
+                              pageFooterMode={settings.pageFooterMode ?? 'classic'}
+                              pageNumberAlign={settings.pageNumberAlign ?? 'outer'}
+                              spreadSide={spreadSide}
+                              pageText={doc.pageTexts[pageNum - 1] ?? ''}
+                              scale={effectivePdfScale}
+                              smartDark={settings.pdfSmartDark}
+                              softDim={settings.pdfSoftImages}
+                              pageAnnotations={annotationsByPage.get(pageNum) ?? []}
+                              searchQuery={activeSearchQuery}
+                              activeOccurrenceInPage={
+                                activeSearchMatch?.page === pageNum
+                                  ? activeSearchMatch.occurrenceInPage
+                                  : undefined
+                              }
+                              activeTtsSentence={
+                                pageNum === tab.currentPage ? activeTtsSentence : null
+                              }
+                              onSelectAnnotation={onSelectAnnotation}
+                              onLookupWord={onLookupWord}
+                              onCanvasReady={handlePdfCanvasReady}
+                              onCyclePageFooterMode={onCyclePageFooterMode}
+                            />
+                          );
+                        })}
                         {isSpreadView && <div className="reflow-book-spine" aria-hidden="true" />}
                       </div>
                       {flipAnim === 'flip' && (isRtlNav ? canNext : canPrev) && (
@@ -2992,10 +3021,28 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
               : remMin >= 60
                 ? ` · ~${Math.floor(remMin / 60)}h ${remMin % 60}m left`
                 : ` · ~${remMin}m left`;
+          const footerMode = settings.pageFooterMode ?? 'classic';
+          const footerAlign = settings.pageNumberAlign ?? 'outer';
+          const visualSpread = resolveSpreadVisualPages(leftBookPage, rightBookPage, isRtlNav);
           const footerPageLabel =
             rightBookPage && rightBookPage > leftBookPage
               ? `Pages ${leftBookPage}–${rightBookPage} of ${totalDisplay}`
               : `Page ${leftBookPage} of ${totalDisplay}`;
+          const footerTooltip =
+            footerMode === 'hidden'
+              ? 'Click to show page numbers'
+              : `${PAGE_FOOTER_MODE_META[footerMode].label} — click to cycle style`;
+          const handleFooterClick = (e: React.MouseEvent | React.KeyboardEvent) => {
+            e.stopPropagation();
+            onCyclePageFooterMode?.();
+          };
+          const handleFooterKeyDown = (e: React.KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              onCyclePageFooterMode?.();
+            }
+          };
 
           return (
             <div
@@ -3085,15 +3132,127 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
                       <div dangerouslySetInnerHTML={{ __html: displayHtml }} />
                     </article>
                   </div>
-                  <div className="reflow-book-footer">
-                    <span className="reflow-book-chapter">{activeChapter.title}</span>
-                    <span className="reflow-book-folio">
-                      {footerPageLabel} · {progressPct}%{etaLabel}
-                    </span>
+                  <div
+                    className={`reflow-book-footer mode-${footerMode} align-${footerAlign} ${isBookSpread ? 'is-spread' : 'is-single'}`}
+                    style={
+                      isBookSpread && footerMode !== 'hidden'
+                        ? { gridTemplateColumns: `${bookColW}px ${bookColW}px`, columnGap: `${bookGap}px` }
+                        : undefined
+                    }
+                    role="button"
+                    tabIndex={0}
+                    data-varead-book-footer="true"
+                    data-footer-mode={footerMode}
+                    data-footer-align={footerAlign}
+                    title={footerTooltip}
+                    aria-label={footerTooltip}
+                    onClick={handleFooterClick}
+                    onKeyDown={handleFooterKeyDown}
+                  >
+                    {footerMode === 'hidden' ? (
+                      <span className="reflow-footer-restore-hint">Click to show page numbers</span>
+                    ) : isBookSpread ? (
+                      <>
+                        <div className="reflow-footer-col is-left">
+                          {footerMode === 'classic' && footerAlign === 'outer' && (
+                            <>
+                              {visualSpread.leftPage !== null && (
+                                <span className="reflow-book-folio-num" data-varead-folio-left="true">
+                                  {visualSpread.leftPage}
+                                </span>
+                              )}
+                              {doc.title && doc.title !== activeChapter.title && (
+                                <span className="reflow-footer-running is-inner-right">{doc.title}</span>
+                              )}
+                            </>
+                          )}
+                          {footerMode === 'classic' && footerAlign === 'center' && visualSpread.leftPage !== null && (
+                            <span className="reflow-book-folio-num" data-varead-folio-left="true">
+                              {visualSpread.leftPage}
+                            </span>
+                          )}
+                          {footerMode === 'page-only' && visualSpread.leftPage !== null && (
+                            <span className="reflow-book-folio-num" data-varead-folio-left="true">
+                              {visualSpread.leftPage}
+                            </span>
+                          )}
+                          {footerMode === 'detailed' && (
+                            <>
+                              {visualSpread.leftPage !== null && (
+                                <span className="reflow-book-folio-num" data-varead-folio-left="true">
+                                  {visualSpread.leftPage}
+                                </span>
+                              )}
+                              <span className="reflow-footer-running is-inner-right">{activeChapter.title}</span>
+                            </>
+                          )}
+                        </div>
+                        <div className="reflow-footer-col is-right">
+                          {footerMode === 'classic' && footerAlign === 'outer' && (
+                            <>
+                              <span className="reflow-footer-running">{activeChapter.title}</span>
+                              {visualSpread.rightPage !== null && (
+                                <span className="reflow-book-folio-num" data-varead-folio-right="true">
+                                  {visualSpread.rightPage}
+                                </span>
+                              )}
+                            </>
+                          )}
+                          {footerMode === 'classic' && footerAlign === 'center' && visualSpread.rightPage !== null && (
+                            <span className="reflow-book-folio-num" data-varead-folio-right="true">
+                              {visualSpread.rightPage}
+                            </span>
+                          )}
+                          {footerMode === 'page-only' && visualSpread.rightPage !== null && (
+                            <span className="reflow-book-folio-num" data-varead-folio-right="true">
+                              {visualSpread.rightPage}
+                            </span>
+                          )}
+                          {footerMode === 'detailed' && (
+                            <>
+                              <span className="reflow-footer-running">
+                                {totalDisplay} pp. · {progressPct}%{etaLabel}
+                              </span>
+                              {visualSpread.rightPage !== null && (
+                                <span className="reflow-book-folio-num" data-varead-folio-right="true">
+                                  {visualSpread.rightPage}
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </>
+                    ) : footerMode === 'classic' ? (
+                      footerAlign === 'center' ? (
+                        <span className="reflow-book-folio-num" data-varead-folio-single="true">
+                          {leftBookPage}
+                        </span>
+                      ) : (
+                        <>
+                          <span className="reflow-book-chapter">{activeChapter.title}</span>
+                          <span className="reflow-book-folio-num" data-varead-folio-single="true">
+                            {leftBookPage}
+                          </span>
+                        </>
+                      )
+                    ) : footerMode === 'page-only' ? (
+                      <span className="reflow-book-folio-num" data-varead-folio-single="true">
+                        {leftBookPage}
+                      </span>
+                    ) : (
+                      <>
+                        <span className="reflow-book-chapter">{activeChapter.title}</span>
+                        <span className="reflow-book-folio" data-varead-folio-single="true">
+                          {footerPageLabel} · {progressPct}%{etaLabel}
+                        </span>
+                      </>
+                    )}
                   </div>
-                  <div className="reflow-book-progress" aria-hidden="true">
-                    <div className="reflow-book-progress-fill" style={{ width: `${progressPct}%` }} />
-                  </div>
+                  {footerMode === 'detailed' && (
+                    <div className="reflow-book-progress" aria-hidden="true">
+                      <div className="reflow-book-progress-fill" style={{ width: `${progressPct}%` }} />
+                    </div>
+                  )}
                 </div>
 
                 {flipAnim === 'flip' &&
@@ -3499,10 +3658,27 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
                       className={`${isSpreadView ? 'media-book-spread' : 'pages-stack'} ${fixedAnimClass}`.trim()}
                       data-rtl={isRtlNav ? 'true' : 'false'}
                     >
-                      {visiblePages.map((pageNum) => {
+                      {visiblePages.map((pageNum, idx) => {
                         const page = doc.cbzPages?.[pageNum - 1];
                         if (!page) return null;
                         const widthPx = tab.fitMode === 'custom' ? Math.round(780 * tab.zoom) : undefined;
+                        const spreadSide: 'single' | 'left' | 'right' =
+                          visiblePages.length <= 1
+                            ? 'single'
+                            : !isRtlNav
+                              ? idx === 0
+                                ? 'left'
+                                : 'right'
+                              : idx === 0
+                                ? 'right'
+                                : 'left';
+                        const badge = resolveFixedBadgeLayout(
+                          settings.pageFooterMode ?? 'classic',
+                          settings.pageNumberAlign ?? 'outer',
+                          page.index,
+                          doc.totalPages,
+                          spreadSide
+                        );
                         return (
                           <div key={`${doc.id}-cbz-${page.index}`} className="cbz-page-frame" data-page={page.index}>
                             <img
@@ -3514,7 +3690,20 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
                                 maxHeight: tab.fitMode === 'page' ? 'calc(100dvh - 140px)' : 'none',
                               }}
                             />
-                            <span className="page-badge-corner">p. {page.index}</span>
+                            {badge.visible && (
+                              <button
+                                type="button"
+                                className={`page-badge-corner pos-${badge.position} mode-${settings.pageFooterMode ?? 'classic'}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onCyclePageFooterMode?.();
+                                }}
+                                title="Click to cycle page number style"
+                                data-varead-fixed-badge="true"
+                              >
+                                {badge.text}
+                              </button>
+                            )}
                           </div>
                         );
                       })}

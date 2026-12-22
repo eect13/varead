@@ -1,3 +1,4 @@
+import * as piperMod from '@mintplex-labs/piper-tts-web';
 import {
   hasSpeakableContent,
   prepareSpeechText,
@@ -24,12 +25,11 @@ const TRANSFORMERS_CACHE = 'transformers-cache';
 const KOKORO_VOICES_CACHE = 'kokoro-voices';
 const PIPER_RUNTIME_CACHE = 'piper-runtime-v1';
 
-type PiperModule = typeof import('@mintplex-labs/piper-tts-web');
+type PiperModule = typeof piperMod;
 type PiperSession = InstanceType<PiperModule['TtsSession']>;
 type KokoroModule = typeof import('kokoro-js');
 type KokoroInstance = Awaited<ReturnType<KokoroModule['KokoroTTS']['from_pretrained']>>;
 
-let piperModulePromise: Promise<PiperModule> | null = null;
 let cachedPiperSession: { voiceId: string; session: PiperSession } | null = null;
 let cachedPiperWasmUrls: { piperWasm: string; piperData: string } | null = null;
 let kokoroInstancePromise: Promise<KokoroInstance> | null = null;
@@ -115,10 +115,7 @@ function setKokoroReadyFlag(ready: boolean): void {
 }
 
 async function getPiper(): Promise<PiperModule> {
-  if (!piperModulePromise) {
-    piperModulePromise = import('@mintplex-labs/piper-tts-web');
-  }
-  return piperModulePromise;
+  return piperMod;
 }
 
 export function encodeFloat32WavBlob(samples: Float32Array, sampleRate: number): Blob {
