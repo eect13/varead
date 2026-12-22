@@ -1,0 +1,241 @@
+/* Varead Design Tokens — Gestalt Figure-Ground Harmony & Semantic Z-Index Contract */
+
+:root {
+  /* Strict semantic z-index ladder (prevents unexpected overlap bugs) */
+  --z-canvas: 1;
+  --z-sticky: 10;
+  --z-toolbar: 20;
+  --z-sidebar: 30;
+  --z-floating: 40;
+  --z-popover: 50;
+  --z-context-menu: 60;
+  --z-modal: 70;
+  --z-toast: 80;
+
+  /* Fixed chrome metrics */
+  --tabbar-h: 38px;
+  --toolbar-h: 42px;
+  --sidebar-w: 280px;
+
+  /* Typography */
+  --font-ui: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-serif: "Newsreader", "Charter", "Iowan Old Style", "Georgia", "Times New Roman", serif;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii & transitions */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 9px;
+  --r-lg: 12px;
+  --r-pill: 999px;
+  --t-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
+  --t-med: 190ms cubic-bezier(0.2, 0, 0, 1);
+
+  /* Highlight palette */
+  --hl-amber-bg: rgba(234, 179, 8, 0.28);
+  --hl-amber-border: #ca8a04;
+  --hl-sage-bg: rgba(34, 197, 94, 0.24);
+  --hl-sage-border: #16a34a;
+  --hl-sky-bg: rgba(56, 189, 248, 0.26);
+  --hl-sky-border: #0284c7;
+  --hl-rose-bg: rgba(251, 113, 133, 0.26);
+  --hl-rose-border: #e11d48;
+}
+
+/* Theme 1: Paper (crisp neutral daytime surface) */
+:root,
+[data-theme="paper"] {
+  color-scheme: light;
+  --bg-chrome: #eeece6;
+  --bg-chrome-elevated: #f7f6f2;
+  --bg-canvas: #e6e3dc;
+  --bg-page: #ffffff;
+  --bg-sidebar: #f5f3ee;
+  --bg-popover: #ffffff;
+  --bg-hover: rgba(24, 28, 36, 0.06);
+  --bg-active: rgba(62, 98, 200, 0.12);
+  --bg-input: #ffffff;
+
+  --fg-primary: #1a1d24;
+  --fg-secondary: #4c5360;
+  --fg-muted: #767d8a;
+  --fg-page: #1e2128;
+
+  --accent: #3d63d4;
+  --accent-hover: #3053be;
+  --accent-soft: rgba(61, 99, 212, 0.13);
+  --accent-amber: #c98627;
+
+  --border-subtle: rgba(24, 28, 36, 0.09);
+  --border-strong: rgba(24, 28, 36, 0.18);
+  --shadow-page: 0 2px 10px rgba(18, 22, 30, 0.08), 0 0 0 1px rgba(18, 22, 30, 0.05);
+  --shadow-float: 0 10px 28px rgba(18, 22, 30, 0.14), 0 0 0 1px rgba(18, 28, 36, 0.08);
+  --pdf-filter: none;
+  --pdf-image-opacity: 0.9;
+  --soft-dim-veil: rgba(20, 24, 32, 0.075);
+
+  --paper-desk-vignette: rgba(20, 24, 32, 0.075);
+  --paper-inset-vignette: rgba(24, 28, 36, 0.065);
+  --paper-spine-inset: rgba(24, 28, 36, 0.14);
+  --paper-edge-1: #f3f3f2;
+  --paper-edge-2: #eaeae8;
+  --paper-edge-3: #e1e1de;
+  --paper-edge-line: rgba(24, 28, 36, 0.14);
+  --paper-drop-lg: rgba(18, 22, 30, 0.13);
+  --paper-drop-sm: rgba(18, 22, 30, 0.07);
+  --paper-border: rgba(24, 28, 36, 0.11);
+  --paper-spine-hi: rgba(255, 255, 255, 0.34);
+  --paper-spine-soft: rgba(24, 28, 36, 0.035);
+  --paper-spine-mid: rgba(24, 28, 36, 0.11);
+  --paper-spine-core: rgba(18, 22, 30, 0.16);
+  --paper-grain-blend: multiply;
+  --paper-grain-opacity: 0.38;
+}
+
+/* Theme 2: Sepia (warm parchment low-glare reading) */
+[data-theme="sepia"] {
+  color-scheme: light;
+  --bg-chrome: #e6dcc8;
+  --bg-chrome-elevated: #efe7d5;
+  --bg-canvas: #dfd3bc;
+  --bg-page: #fbf5e8;
+  --bg-sidebar: #eee5d2;
+  --bg-popover: #fdf9f0;
+  --bg-hover: rgba(68, 50, 28, 0.075);
+  --bg-active: rgba(164, 102, 36, 0.15);
+  --bg-input: #fcf7ec;
+
+  --fg-primary: #2e2418;
+  --fg-secondary: #5c4b36;
+  --fg-muted: #847056;
+  --fg-page: #31261a;
+
+  --accent: #a66222;
+  --accent-hover: #8c4f18;
+  --accent-soft: rgba(166, 98, 34, 0.14);
+  --accent-amber: #b3711b;
+
+  --border-subtle: rgba(68, 50, 28, 0.11);
+  --border-strong: rgba(68, 50, 28, 0.22);
+  --shadow-page: 0 2px 12px rgba(56, 40, 20, 0.11), 0 0 0 1px rgba(56, 40, 20, 0.07);
+  --shadow-float: 0 12px 30px rgba(50, 35, 18, 0.18), 0 0 0 1px rgba(56, 40, 20, 0.11);
+  --pdf-filter: sepia(0.28) brightness(0.97) contrast(0.96);
+  --pdf-image-opacity: 0.88;
+  --soft-dim-veil: rgba(58, 42, 20, 0.085);
+
+  --paper-desk-vignette: rgba(58, 42, 20, 0.1);
+  --paper-inset-vignette: rgba(128, 96, 54, 0.1);
+  --paper-spine-inset: rgba(68, 48, 24, 0.22);
+  --paper-edge-1: #f2e8d5;
+  --paper-edge-2: #e9dcc4;
+  --paper-edge-3: #dfd0b4;
+  --paper-edge-line: rgba(108, 84, 52, 0.2);
+  --paper-drop-lg: rgba(42, 30, 14, 0.16);
+  --paper-drop-sm: rgba(42, 30, 14, 0.09);
+  --paper-border: rgba(108, 84, 52, 0.15);
+  --paper-spine-hi: rgba(255, 250, 240, 0.28);
+  --paper-spine-soft: rgba(52, 38, 22, 0.04);
+  --paper-spine-mid: rgba(42, 30, 16, 0.13);
+  --paper-spine-core: rgba(30, 20, 10, 0.19);
+  --paper-grain-blend: multiply;
+  --paper-grain-opacity: 0.44;
+}
+
+/* Theme 3: Slate (calm balanced dark studio surface) */
+[data-theme="slate"] {
+  color-scheme: dark;
+  --bg-chrome: #161b23;
+  --bg-chrome-elevated: #1c222c;
+  --bg-canvas: #0f1318;
+  --bg-page: #181d25;
+  --bg-sidebar: #141921;
+  --bg-popover: #1e2530;
+  --bg-hover: rgba(255, 255, 255, 0.07);
+  --bg-active: rgba(117, 154, 255, 0.18);
+  --bg-input: #11161d;
+
+  --fg-primary: #e6ebf2;
+  --fg-secondary: #a8b3c4;
+  --fg-muted: #768396;
+  --fg-page: #dde3ec;
+
+  --accent: #7ea3ff;
+  --accent-hover: #97b5ff;
+  --accent-soft: rgba(126, 163, 255, 0.16);
+  --accent-amber: #ebb65a;
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --shadow-page: 0 4px 18px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.11);
+  --pdf-filter: invert(0.89) hue-rotate(180deg) brightness(0.96) contrast(0.93);
+  --pdf-image-opacity: 0.86;
+  --soft-dim-veil: rgba(0, 0, 0, 0.16);
+
+  --paper-desk-vignette: rgba(0, 0, 0, 0.34);
+  --paper-inset-vignette: rgba(0, 0, 0, 0.28);
+  --paper-spine-inset: rgba(0, 0, 0, 0.48);
+  --paper-edge-1: #212733;
+  --paper-edge-2: #1c222c;
+  --paper-edge-3: #171c25;
+  --paper-edge-line: rgba(255, 255, 255, 0.09);
+  --paper-drop-lg: rgba(0, 0, 0, 0.5);
+  --paper-drop-sm: rgba(0, 0, 0, 0.3);
+  --paper-border: rgba(255, 255, 255, 0.1);
+  --paper-spine-hi: rgba(255, 255, 255, 0.03);
+  --paper-spine-soft: rgba(0, 0, 0, 0.16);
+  --paper-spine-mid: rgba(0, 0, 0, 0.34);
+  --paper-spine-core: rgba(0, 0, 0, 0.46);
+  --paper-grain-blend: soft-light;
+  --paper-grain-opacity: 0.28;
+}
+
+/* Theme 4: OLED (true black surface for minimal backlight bleed) */
+[data-theme="oled"] {
+  color-scheme: dark;
+  --bg-chrome: #050506;
+  --bg-chrome-elevated: #0c0c0f;
+  --bg-canvas: #000000;
+  --bg-page: #09090b;
+  --bg-sidebar: #060608;
+  --bg-popover: #111114;
+  --bg-hover: rgba(255, 255, 255, 0.09);
+  --bg-active: rgba(130, 168, 255, 0.22);
+  --bg-input: #0a0a0c;
+
+  --fg-primary: #f2f2f5;
+  --fg-secondary: #a1a1ad;
+  --fg-muted: #70707c;
+  --fg-page: #e5e5ea;
+
+  --accent: #8ab0ff;
+  --accent-hover: #a5c3ff;
+  --accent-soft: rgba(138, 176, 255, 0.18);
+  --accent-amber: #f0be66;
+
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --shadow-page: 0 0 0 1px rgba(255, 255, 255, 0.09);
+  --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.14);
+  --pdf-filter: invert(0.97) hue-rotate(180deg) contrast(0.96);
+  --pdf-image-opacity: 0.82;
+  --soft-dim-veil: rgba(0, 0, 0, 0.22);
+
+  --paper-desk-vignette: rgba(0, 0, 0, 0.55);
+  --paper-inset-vignette: rgba(255, 255, 255, 0.025);
+  --paper-spine-inset: rgba(0, 0, 0, 0.65);
+  --paper-edge-1: #141418;
+  --paper-edge-2: #101014;
+  --paper-edge-3: #0c0c0f;
+  --paper-edge-line: rgba(255, 255, 255, 0.11);
+  --paper-drop-lg: rgba(0, 0, 0, 0.8);
+  --paper-drop-sm: rgba(0, 0, 0, 0.5);
+  --paper-border: rgba(255, 255, 255, 0.13);
+  --paper-spine-hi: rgba(255, 255, 255, 0.03);
+  --paper-spine-soft: rgba(0, 0, 0, 0.22);
+  --paper-spine-mid: rgba(0, 0, 0, 0.44);
+  --paper-spine-core: rgba(0, 0, 0, 0.6);
+  --paper-grain-blend: screen;
+  --paper-grain-opacity: 0.14;
+}

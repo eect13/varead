@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-theme="paper">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Varead — Calm, Fast Document Reader</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('varead:theme');
+          if (saved === 'paper' || saved === 'sepia' || saved === 'slate' || saved === 'oled') {
+            document.documentElement.setAttribute('data-theme', saved);
+          } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            document.documentElement.setAttribute('data-theme', 'slate');
+          }
+        } catch (e) {
+          // Ignore storage access errors in restricted preview contexts
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
