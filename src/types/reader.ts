@@ -260,6 +260,20 @@ export interface ReaderSettings {
   ttsConfig: TtsConfig;
 }
 
+export interface SessionTabRecord {
+  path: string;
+  paneId?: PaneId | null;
+  page: number;
+}
+
+export interface OpenSessionState {
+  deskMode: DeskMode;
+  splitDirection: 'horizontal' | 'vertical';
+  splitRatio: number;
+  focusedPane: PaneId;
+  tabs: SessionTabRecord[];
+}
+
 export interface PersistedState {
   settings: ReaderSettings;
   recents: RecentDocumentRecord[];
@@ -269,6 +283,7 @@ export interface PersistedState {
   positions: Record<string, number>;
   scrollOffsets: Record<string, number>;
   docViewPrefs?: Record<string, DocumentViewPrefs>;
+  session?: OpenSessionState;
 }
 
 export interface TabState {

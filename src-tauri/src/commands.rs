@@ -1,6 +1,5 @@
 use crate::error::AppError;
 use crate::state::{PersistedState, read_state, write_state_atomic};
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
@@ -32,14 +31,13 @@ pub enum DocumentFormat {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DocumentPayload {
+pub struct DocumentMeta {
     pub title: String,
     pub file_name: String,
     pub extension: String,
     pub format: DocumentFormat,
     pub size_bytes: u64,
     pub canonical_path: String,
-    pub base64_bytes: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -97,7 +95,7 @@ where
         .collect()
 }
 
-pub fn read_document_from_path(raw_path: &str) -> Result<DocumentPayload, AppError> {
+fn validate_document_path(raw_path: &str) -> Result<(&Path, DocumentFormat, u64), AppError> {
     let path = Path::new(raw_path);
     if raw_path.trim().is_empty() || !path.exists() || !path.is_file() {
         return Err(AppError::PathInvalid(raw_path.to_string()));
@@ -118,7 +116,11 @@ pub fn read_document_from_path(raw_path: &str) -> Result<DocumentPayload, AppErr
         return Err(AppError::FileTooLarge(size_bytes));
     }
 
-    let bytes = fs::read(path)?;
+    Ok((path, format, size_bytes))
+}
+
+pub fn read_document_meta_from_path(raw_path: &str) -> Result<DocumentMeta, AppError> {
+    let (path, format, size_bytes) = validate_document_path(raw_path)?;
     let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let file_name = path
         .file_name()
@@ -143,20 +145,30 @@ pub fn read_document_from_path(raw_path: &str) -> Result<DocumentPayload, AppErr
             .to_ascii_lowercase()
     };
 
-    Ok(DocumentPayload {
+    Ok(DocumentMeta {
         title,
         file_name,
         extension,
         format,
         size_bytes,
         canonical_path: canonical.to_string_lossy().to_string(),
-        base64_bytes: STANDARD.encode(&bytes),
     })
 }
 
+pub fn read_document_raw_bytes(raw_path: &str) -> Result<Vec<u8>, AppError> {
+    let (path, _, _) = validate_document_path(raw_path)?;
+    Ok(fs::read(path)?)
+}
+
 #[tauri::command]
-pub fn read_document_bytes(path: String) -> Result<DocumentPayload, AppError> {
-    read_document_from_path(&path)
+pub fn read_document_meta(path: String) -> Result<DocumentMeta, AppError> {
+    read_document_meta_from_path(&path)
+}
+
+#[tauri::command]
+pub fn read_document_binary(path: String) -> Result<tauri::ipc::Response, AppError> {
+    let bytes = read_document_raw_bytes(&path)?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]
@@ -306,28 +318,28 @@ mod tests {
 
     #[test]
     fn rejects_missing_and_unsupported_files() {
-        let missing = read_document_from_path("definitely_missing_varead_file.pdf");
+        let missing = read_document_meta_from_path("definitely_missing_varead_file.pdf");
         assert!(matches!(missing, Err(AppError::PathInvalid(_))));
 
         let temp = tempfile::tempdir().expect("tempdir");
         let bad = temp.path().join("payload.bin");
         fs::write(&bad, b"hello").expect("write");
-        let result = read_document_from_path(&bad.to_string_lossy());
+        let result = read_document_meta_from_path(&bad.to_string_lossy());
         assert!(matches!(result, Err(AppError::UnsupportedFormat(_))));
     }
 
     #[test]
-    fn reads_valid_markdown_document_payload() {
+    fn reads_valid_markdown_document_meta_and_raw_bytes() {
         let temp = tempfile::tempdir().expect("tempdir");
         let md_path = temp.path().join("sample.md");
         fs::write(&md_path, b"# Varead\nCalm reading.").expect("write");
 
-        let payload = read_document_from_path(&md_path.to_string_lossy()).expect("read payload");
-        assert_eq!(payload.format, DocumentFormat::Md);
-        assert_eq!(payload.title, "sample");
-        assert_eq!(payload.file_name, "sample.md");
-        assert_eq!(payload.size_bytes, 22);
-        let decoded = STANDARD.decode(payload.base64_bytes).expect("decode base64");
-        assert_eq!(decoded, b"# Varead\nCalm reading.");
+        let meta = read_document_meta_from_path(&md_path.to_string_lossy()).expect("read meta");
+        assert_eq!(meta.format, DocumentFormat::Md);
+        assert_eq!(meta.title, "sample");
+        assert_eq!(meta.file_name, "sample.md");
+        assert_eq!(meta.size_bytes, 22);
+        let bytes = read_document_raw_bytes(&md_path.to_string_lossy()).expect("read raw bytes");
+        assert_eq!(bytes, b"# Varead\nCalm reading.");
     }
 }

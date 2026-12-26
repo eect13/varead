@@ -5,7 +5,7 @@ import { parseCbzBytes } from '../parsers/cbzParser';
 import { parseCbtBytes, parseDocxBytes, parseHtmlBytes, parseRtfBytes, parseXpsBytes } from '../parsers/ebookExtrasParser';
 import { parseEpubBytes } from '../parsers/epubParser';
 import { parseFb2Bytes } from '../parsers/fb2Parser';
-import { decodeTextSmart, inspectFileIntegrity } from '../parsers/integrity';
+import { decodeTextSmart, inspectFileIntegrity, sanitizeEbookHtml } from '../parsers/integrity';
 import { parseMobiOrAzw3Bytes } from '../parsers/mobiParser';
 import { parseMarkdownBytes, parseTextBytes } from '../parsers/textParser';
 
@@ -993,5 +993,16 @@ describe('parseCbzBytes archive signature guards', () => {
         fallbackTitle: 'issue2',
       })
     ).rejects.toThrow(/7-Zip compressed comic archives require conversion/i);
+  });
+
+  it('sanitizeEbookHtml blocks dangerous data:text/html and data:image/svg+xml while keeping PNG', () => {
+    const dirty =
+      '<a href="data:text/html,<script>alert(1)</script>">BadLink</a>' +
+      '<img src="data:image/svg+xml;base64,PHN2Zz4=" alt="badsvg"/>' +
+      '<img src="data:image/png;base64,iVBORw0KGgo=" alt="okpng"/>';
+    const clean = sanitizeEbookHtml(dirty);
+    expect(clean).not.toContain('data:text/html');
+    expect(clean).not.toContain('data:image/svg+xml');
+    expect(clean).toContain('data:image/png;base64,iVBORw0KGgo=');
   });
 });

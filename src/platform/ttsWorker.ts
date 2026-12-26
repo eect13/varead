@@ -53,6 +53,7 @@ const KOKORO_VOICE_BASE =
   'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices';
 const TRANSFORMERS_CACHE = 'transformers-cache';
 const KOKORO_VOICES_CACHE = 'kokoro-voices';
+const KOKORO_RUNTIME_CACHE = 'kokoro-runtime-v1';
 const PIPER_RUNTIME_CACHE = 'piper-runtime-v1';
 
 type PiperModule = typeof import('@mintplex-labs/piper-tts-web');
@@ -320,11 +321,44 @@ async function precacheKokoroVoice(voiceId: string): Promise<void> {
   }
 }
 
+async function ensureKokoroWasmCached(
+  id: number | null
+): Promise<string | null> {
+  if (typeof caches === 'undefined') return null;
+  try {
+    const { env } = await import('@huggingface/transformers');
+    const ver = env.version || '3.5.1';
+    const url = `https://cdn.jsdelivr.net/npm/@huggingface/transformers@${ver}/dist/ort-wasm-simd-threaded.jsep.wasm`;
+    const cache = await caches.open(KOKORO_RUNTIME_CACHE);
+    let res = await cache.match(url);
+    if (!res) {
+      if (id !== null) {
+        postProgress(id, { percent: 5, label: 'Caching Kokoro WASM runtime for offline use…' });
+      }
+      const fetched = await fetch(url);
+      if (!fetched.ok) return null;
+      await cache.put(url, fetched.clone());
+      res = fetched;
+    }
+    const buf = await res.arrayBuffer();
+    const blob = new Blob([buf], { type: 'application/wasm' });
+    const blobUrl = URL.createObjectURL(blob);
+    const onnxWasm = (env.backends as { onnx?: { wasm?: { wasmPaths?: unknown } } }).onnx?.wasm;
+    if (onnxWasm) {
+      onnxWasm.wasmPaths = { wasm: blobUrl };
+    }
+    return blobUrl;
+  } catch {
+    return null;
+  }
+}
+
 async function loadKokoroInstance(id: number | null): Promise<KokoroInstance> {
   if (kokoroInstance) return kokoroInstance;
   if (kokoroInstancePromise) return kokoroInstancePromise;
 
   kokoroInstancePromise = (async () => {
+    await ensureKokoroWasmCached(id);
     const { KokoroTTS } = await import('kokoro-js');
 
     const progressCallback =
@@ -404,6 +438,7 @@ async function removeKokoroModel(): Promise<void> {
           .map((req) => cache.delete(req))
       );
       await caches.delete(KOKORO_VOICES_CACHE);
+      await caches.delete(KOKORO_RUNTIME_CACHE);
     }
   } catch {
     // Ignore cache delete failure

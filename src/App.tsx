@@ -1,20 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowLeftRight,
-  ArrowUpDown,
-  Columns2,
-  GripVertical,
-  Minimize2,
-  Rows2,
-  SlidersHorizontal,
-  Volume2,
-  X,
-} from 'lucide-react';
+import { Minimize2, SlidersHorizontal, Volume2 } from 'lucide-react';
 import { AiSettingsModal } from './components/AiSettingsModal';
 import { CommandPalette, NoteModal, PaletteAction } from './components/CommandPalette';
 import { ContextMenu } from './components/ContextMenu';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { HighlightPopover } from './components/HighlightPopover';
 import { HomeGuide } from './components/HomeGuide';
+import { PaneHeader } from './components/PaneHeader';
 import { ReadAloudBar } from './components/ReadAloudBar';
 import { ReaderPane } from './components/ReaderPane';
 import { SettingsPopover } from './components/SettingsPopover';
@@ -25,20 +17,18 @@ import { VoiceSettingsModal } from './components/VoiceSettingsModal';
 import { WordLookupCard } from './components/WordLookupCard';
 import {
   assignTabToPaneUnique,
-  closePaneState,
   closeTabInDesk,
   getPaneSwapTargets,
-  reconcileDeskPaneTabs,
-  resolveTabSelection,
-  swapPaneState,
-  type SplitDirection,
 } from './data/deskPanes';
 import { canStepFixedSpread, stepFixedSpreadPage } from './data/navigationDirection';
 import { cyclePageFooterMode, PAGE_FOOTER_MODE_META } from './data/pageFooter';
 import { installAudioUnlockListeners } from './data/pageTurnSound';
+import { printReaderDocument } from './data/printDocument';
 import { getTtsEngineSpec, resolveActiveTtsEngine } from './data/ttsEngines';
-import type { TtsEngineId } from './types/reader';
+import { checkForVareadUpdate } from './data/updateChecker';
+import type { OpenSessionState, TtsEngineId } from './types/reader';
 import { bookPageToChapterTarget, chapterStartBookPage } from './data/virtualPages';
+import { useDeskPanes } from './hooks/useDeskPanes';
 import { isEditableTarget, useReaderShortcuts } from './hooks/useReaderShortcuts';
 import { useTauriFileEvents } from './hooks/useTauriFileEvents';
 import { parseLoadedDocument, releaseDocumentResources } from './parsers';
@@ -122,17 +112,6 @@ function makeTab(
 export const App: React.FC = () => {
   const [docs, setDocs] = useState<Map<string, ReaderDocument>>(() => new Map());
   const [tabs, setTabs] = useState<TabState[]>([]);
-  const [paneTabIds, setPaneTabIds] = useState<Record<PaneId, string | null>>({
-    'pane-1': null,
-    'pane-2': null,
-    'pane-3': null,
-    'pane-4': null,
-  });
-  const [deskMode, setDeskMode] = useState<DeskMode>(1);
-  const [focusedPane, setFocusedPane] = useState<PaneId>('pane-1');
-  const [splitRatio, setSplitRatio] = useState(0.5);
-  const [splitDirection, setSplitDirection] = useState<SplitDirection>('horizontal');
-  const [isResizingSplit, setIsResizingSplit] = useState(false);
   const [tauriDragging, setTauriDragging] = useState(false);
   const [missingPaths, setMissingPaths] = useState<Set<string>>(() => new Set());
   const [windowWidth, setWindowWidth] = useState(() =>
@@ -144,20 +123,6 @@ export const App: React.FC = () => {
   const [zenMode, setZenMode] = useState(false);
   const [zenHintVisible, setZenHintVisible] = useState(false);
   const [ttsPlayPauseNonce, setTtsPlayPauseNonce] = useState(0);
-  const navHistoryRef = useRef<
-    Record<
-      PaneId,
-      {
-        back: Array<{ docId: string; page: number; bookPage?: number }>;
-        forward: Array<{ docId: string; page: number; bookPage?: number }>;
-      }
-    >
-  >({
-    'pane-1': { back: [], forward: [] },
-    'pane-2': { back: [], forward: [] },
-    'pane-3': { back: [], forward: [] },
-    'pane-4': { back: [], forward: [] },
-  });
   const [searchOpenPane, setSearchOpenPane] = useState<PaneId | null>(null);
   const [settingsAnchor, setSettingsAnchor] = useState<DOMRect | null>(null);
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -174,7 +139,7 @@ export const App: React.FC = () => {
   const [bookTurnCommands, setBookTurnCommands] = useState<
     Partial<Record<PaneId, { delta: -1 | 1; nonce: number }>>
   >({});
-  const [draggingPaneId, setDraggingPaneId] = useState<PaneId | null>(null);
+  const sessionRestoredRef = useRef(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuRequest | null>(null);
   const [highlightPopover, setHighlightPopover] = useState<HighlightPopoverRequest | null>(null);
   const [wordLookup, setWordLookup] = useState<WordLookupRequest | null>(null);
@@ -299,6 +264,48 @@ export const App: React.FC = () => {
     setPaletteOpen(false);
   }, []);
 
+  const {
+    deskMode,
+    setDeskMode,
+    splitDirection,
+    setSplitDirection,
+    splitRatio,
+    setSplitRatio,
+    isResizingSplit,
+    setIsResizingSplit,
+    focusedPane,
+    setFocusedPane,
+    draggingPaneId,
+    setDraggingPaneId,
+    paneTabIds,
+    setPaneTabIds,
+    effectiveDeskCount,
+    activePaneIds,
+    tabPaneBadges,
+    navHistoryRef,
+    clearPaneMeasurementCache,
+    selectTabInDesk,
+    swapTwoPanes,
+    handleSwapPaneDirection,
+    handleToggleSplitDirection,
+    handleClosePane,
+    applyDeskMode,
+    handleAssignOrSwapTabDrop,
+    handleDropPaneOnPane,
+  } = useDeskPanes({
+    tabs,
+    windowWidth,
+    bookPages,
+    setBookPages,
+    measuredPageMaps,
+    setMeasuredPageMaps,
+    effectiveScales,
+    setEffectiveScales,
+    searchOpenPane,
+    setSearchOpenPane,
+    pushToast,
+  });
+
   useEffect(() => {
     if (tabs.length === 0) {
       setDeskMode(1);
@@ -311,18 +318,7 @@ export const App: React.FC = () => {
         window.speechSynthesis.cancel();
       }
     }
-  }, [tabs.length]);
-
-  const effectiveDeskCount: DeskMode = useMemo(() => {
-    if (tabs.length === 0 || windowWidth < 760) return 1;
-    if (windowWidth < 1080) return Math.min(deskMode, 2) as DeskMode;
-    return deskMode;
-  }, [deskMode, windowWidth, tabs.length]);
-
-  const activePaneIds = useMemo(
-    () => PANE_ORDER.slice(0, effectiveDeskCount),
-    [effectiveDeskCount]
-  );
+  }, [tabs.length, setDeskMode, setFocusedPane]);
 
   const getTabForPane = useCallback(
     (paneId: PaneId): TabState | null => {
@@ -444,111 +440,6 @@ export const App: React.FC = () => {
     });
   }, []);
 
-  // Ensure cancelled native drags never leave pane drop-target highlights stuck
-  useEffect(() => {
-    const clearDrag = () => setDraggingPaneId(null);
-    window.addEventListener('dragend', clearDrag);
-    return () => window.removeEventListener('dragend', clearDrag);
-  }, []);
-
-  const swapTwoPanes = useCallback(
-    (paneA: PaneId, paneB: PaneId, options?: { focusTarget?: PaneId; toastLabel?: string }) => {
-      if (paneA === paneB) return;
-      if (paneTabIds[paneA] === paneTabIds[paneB]) {
-        pushToast('Both panes already show the same tab — open or drag another tab to compare.');
-        return;
-      }
-      const next = swapPaneState(
-        {
-          deskMode,
-          paneTabIds,
-          bookPages,
-          measuredPageMaps,
-          effectiveScales,
-          searchOpenPane,
-          focusedPane,
-        },
-        paneA,
-        paneB,
-        { focusTarget: options?.focusTarget }
-      );
-      const tmpHist = navHistoryRef.current[paneA];
-      navHistoryRef.current[paneA] = navHistoryRef.current[paneB];
-      navHistoryRef.current[paneB] = tmpHist;
-
-      setPaneTabIds(next.paneTabIds);
-      setBookPages(next.bookPages);
-      setMeasuredPageMaps(next.measuredPageMaps);
-      setEffectiveScales(next.effectiveScales);
-      setSearchOpenPane(next.searchOpenPane);
-      setFocusedPane(next.focusedPane);
-      if (options?.toastLabel) pushToast(options.toastLabel);
-    },
-    [deskMode, paneTabIds, bookPages, measuredPageMaps, effectiveScales, searchOpenPane, focusedPane, pushToast]
-  );
-
-  const handleSwapPaneDirection = useCallback(
-    (paneId: PaneId, axis: 'horizontal' | 'vertical') => {
-      const idx = activePaneIds.indexOf(paneId);
-      if (effectiveDeskCount < 2 || idx === -1) return;
-      const targets = getPaneSwapTargets(effectiveDeskCount, paneId, splitDirection);
-      const partnerPane = axis === 'horizontal' ? targets.horizontal : targets.vertical;
-      if (!partnerPane) return;
-      const partnerIdx = activePaneIds.indexOf(partnerPane);
-      if (partnerIdx === -1) return;
-      const arrow = axis === 'vertical' ? '↕' : '↔';
-      swapTwoPanes(paneId, partnerPane, {
-        toastLabel: `Swapped Pane ${idx + 1} ${arrow} Pane ${partnerIdx + 1}`,
-      });
-    },
-    [effectiveDeskCount, activePaneIds, splitDirection, swapTwoPanes]
-  );
-
-  const handleToggleSplitDirection = useCallback(() => {
-    const next: SplitDirection = splitDirection === 'horizontal' ? 'vertical' : 'horizontal';
-    setSplitDirection(next);
-    pushToast(next === 'vertical' ? 'Split stacked Top / Bottom' : 'Split side-by-side Left / Right');
-  }, [splitDirection, pushToast]);
-
-  const handleClosePane = useCallback(
-    (paneId: PaneId) => {
-      if (effectiveDeskCount <= 1) return;
-      const remaining = activePaneIds.filter((pid) => pid !== paneId);
-      const nextHistory: typeof navHistoryRef.current = {
-        'pane-1': { back: [], forward: [] },
-        'pane-2': { back: [], forward: [] },
-        'pane-3': { back: [], forward: [] },
-        'pane-4': { back: [], forward: [] },
-      };
-      remaining.forEach((oldPid, idx) => {
-        nextHistory[PANE_ORDER[idx]] = navHistoryRef.current[oldPid];
-      });
-      navHistoryRef.current = nextHistory;
-
-      const next = closePaneState(
-        {
-          deskMode,
-          paneTabIds,
-          bookPages,
-          measuredPageMaps,
-          effectiveScales,
-          searchOpenPane,
-          focusedPane,
-        },
-        activePaneIds,
-        paneId
-      );
-      setDeskMode(next.deskMode);
-      setPaneTabIds(next.paneTabIds);
-      setBookPages(next.bookPages);
-      setMeasuredPageMaps(next.measuredPageMaps);
-      setEffectiveScales(next.effectiveScales);
-      setSearchOpenPane(next.searchOpenPane);
-      setFocusedPane(next.focusedPane);
-    },
-    [effectiveDeskCount, activePaneIds, deskMode, paneTabIds, bookPages, measuredPageMaps, effectiveScales, searchOpenPane, focusedPane]
-  );
-
   const handleScrollOffsetChange = useCallback((docId: string, page: number, ratio: number) => {
     const key = `${docId}:${page}`;
     setPersisted((prev) => ({
@@ -556,59 +447,6 @@ export const App: React.FC = () => {
       scrollOffsets: { ...prev.scrollOffsets, [key]: ratio },
     }));
   }, []);
-
-  const clearPaneMeasurementCache = useCallback((paneId: PaneId) => {
-    setBookPages((prev) => {
-      if (!(paneId in prev)) return prev;
-      const next = { ...prev };
-      delete next[paneId];
-      return next;
-    });
-    setMeasuredPageMaps((prev) => {
-      if (!(paneId in prev)) return prev;
-      const next = { ...prev };
-      delete next[paneId];
-      return next;
-    });
-  }, []);
-
-  const selectTabInDesk = useCallback(
-    (tabId: string, targetPane: PaneId = focusedPane) => {
-      const res = resolveTabSelection(paneTabIds, activePaneIds, targetPane, tabId);
-      setFocusedPane(res.focusedPane);
-      if (!res.switchedFocusOnly) {
-        setPaneTabIds(res.paneTabIds);
-        clearPaneMeasurementCache(targetPane);
-      }
-    },
-    [paneTabIds, activePaneIds, focusedPane, clearPaneMeasurementCache]
-  );
-
-  const applyDeskMode = useCallback(
-    (nextMode: DeskMode) => {
-      if (nextMode > 1 && tabs.length === 0) {
-        pushToast('Open a document first to use the multi-pane Reading Desk.');
-        return;
-      }
-      const nextAssignments = reconcileDeskPaneTabs(paneTabIds, tabs, nextMode);
-      setDeskMode(nextMode);
-      setPaneTabIds(nextAssignments);
-      if (nextMode === 1) {
-        setFocusedPane('pane-1');
-        return;
-      }
-      const nextActiveIds = PANE_ORDER.slice(0, nextMode);
-      if (!nextActiveIds.includes(focusedPane)) {
-        setFocusedPane('pane-1');
-      }
-      if (windowWidth < 760) {
-        pushToast('Widen window to 760px+ for multi-pane desk');
-      } else if (nextMode >= 3 && windowWidth < 1080) {
-        pushToast('Showing 2 panes here — widen window to 1080px+ for 3–4 panes');
-      }
-    },
-    [tabs, paneTabIds, focusedPane, windowWidth, pushToast]
-  );
 
   const openDocument = useCallback(
     (doc: ReaderDocument, options?: { targetPane?: PaneId; page?: number }) => {
@@ -1494,6 +1332,102 @@ export const App: React.FC = () => {
     [focusedTab, focusedDoc, focusedPane, bookPages, tabs, selectTabInDesk, handleGoToDisplayPage, handleGoToPage, handleOpenDocById, pushToast]
   );
 
+  // Restore last desktop Reading Desk session once after hydration (Tauri only)
+  useEffect(() => {
+    if (!hydrated || sessionRestoredRef.current) return;
+    sessionRestoredRef.current = true;
+    if (!isTauriRuntime() || tabs.length > 0) return;
+    const savedSession = persisted.session;
+    if (!savedSession || savedSession.tabs.length === 0) return;
+
+    let cancelled = false;
+    void (async () => {
+      let restoredCount = 0;
+      for (const entry of savedSession.tabs.slice(0, 8)) {
+        if (cancelled || !entry.path) continue;
+        try {
+          const raw = await loadDocumentFromPath(entry.path);
+          const parsed = await parseLoadedDocument(raw);
+          if (cancelled) return;
+          openDocumentRef.current(parsed, {
+            targetPane: entry.paneId ?? undefined,
+            page: entry.page,
+          });
+          restoredCount++;
+        } catch {
+          // File was moved or deleted — skip silently
+        }
+      }
+      if (cancelled || restoredCount === 0) return;
+      if (savedSession.splitDirection === 'horizontal' || savedSession.splitDirection === 'vertical') {
+        setSplitDirection(savedSession.splitDirection);
+      }
+      if (typeof savedSession.splitRatio === 'number' && Number.isFinite(savedSession.splitRatio)) {
+        setSplitRatio(Math.min(0.75, Math.max(0.25, savedSession.splitRatio)));
+      }
+      if (savedSession.deskMode >= 1 && savedSession.deskMode <= 4) {
+        setDeskMode(savedSession.deskMode);
+      }
+      if (savedSession.focusedPane) {
+        setFocusedPane(savedSession.focusedPane);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, persisted.session, tabs.length, setDeskMode, setFocusedPane, setSplitDirection, setSplitRatio]);
+
+  // Persist open file-backed tabs & Reading Desk layout (Tauri desktop only)
+  useEffect(() => {
+    if (!hydrated || !sessionRestoredRef.current || !isTauriRuntime()) return;
+    const sessionTabs = tabs
+      .map((t) => {
+        const doc = docs.get(t.docId);
+        if (!doc?.path) return null;
+        const paneId = PANE_ORDER.find((pid) => paneTabIds[pid] === t.tabId) ?? null;
+        return { path: doc.path, paneId, page: t.currentPage };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+    const nextSession: OpenSessionState = {
+      deskMode,
+      splitDirection,
+      splitRatio: Number(splitRatio.toFixed(3)),
+      focusedPane,
+      tabs: sessionTabs,
+    };
+    setPersisted((prev) => {
+      if (JSON.stringify(prev.session ?? null) === JSON.stringify(nextSession)) return prev;
+      return { ...prev, session: nextSession };
+    });
+  }, [hydrated, tabs, docs, paneTabIds, deskMode, splitDirection, splitRatio, focusedPane]);
+
+  const handlePrintFocused = useCallback(() => {
+    if (!focusedDoc || !focusedTab) {
+      pushToast('Open a document first to print.');
+      return;
+    }
+    void printReaderDocument(focusedDoc, focusedTab).catch(() => {
+      pushToast('Could not open print dialog for this document.', true);
+    });
+  }, [focusedDoc, focusedTab, pushToast]);
+
+  const handleCheckUpdates = useCallback(() => {
+    pushToast('Checking GitHub for Varead updates…');
+    void checkForVareadUpdate().then((res) => {
+      if (res.status === 'update-available') {
+        pushToast(`Varead v${res.latestVersion} is available!`, false, {
+          label: 'Download',
+          onUndo: () => window.open(res.releaseUrl, '_blank', 'noreferrer'),
+        });
+      } else if (res.status === 'up-to-date') {
+        pushToast(`Varead v${res.currentVersion} is up to date.`);
+      } else {
+        pushToast(res.message, true);
+      }
+    });
+  }, [pushToast]);
+
   useReaderShortcuts({
     hasContextMenu: Boolean(contextMenu),
     hasHighlightPopover: Boolean(highlightPopover),
@@ -1529,6 +1463,7 @@ export const App: React.FC = () => {
     onSetZenMode: setZenMode,
     onToggleSidebar: () => setSidebarOpen((v) => !v),
     onOpenPicker: handleOpenPicker,
+    onPrint: handlePrintFocused,
     onApplyDeskMode: applyDeskMode,
     onCloseTab: handleCloseTab,
     onSelectTabInPane: (paneId, tabId) => selectTabInDesk(tabId, paneId),
@@ -1551,6 +1486,7 @@ export const App: React.FC = () => {
       { id: 'desk4', label: 'Reading Desk: 4 Panes (2×2 Grid)', run: () => applyDeskMode(4) },
       { id: 'ai-cfg', label: 'AI Study Assistant…', run: () => setAiModalOpen(true) },
       { id: 'voice-cfg', label: 'Read Aloud & Voices (System, Piper, Kokoro)…', run: () => setVoiceModalOpen(true) },
+      { id: 'check-updates', label: 'Check for Updates (GitHub Releases)…', run: handleCheckUpdates },
       { id: 'nav-page', label: 'Arrow Navigation: By Book Page (←/→)', run: () => updateSettings({ arrowNavMode: 'page' }) },
       { id: 'nav-chapter', label: 'Arrow Navigation: By Chapter (←/→)', run: () => updateSettings({ arrowNavMode: 'chapter' }) },
       { id: 'grain-toggle', label: persisted.settings.paperGrain ? 'Disable Paper Texture' : 'Enable Paper Texture', run: () => updateSettings({ paperGrain: !persisted.settings.paperGrain }) },
@@ -1582,6 +1518,7 @@ export const App: React.FC = () => {
         { id: 'search', label: 'Search in Document', shortcut: 'Ctrl+F', run: () => setSearchOpenPane(focusedPane) },
         { id: 'zoom-reset', label: 'Reset Zoom to 100%', shortcut: '0', run: () => handleSetZoom(focusedTab.tabId, 1) },
         { id: 'goto', label: 'Go to Page…', shortcut: 'Ctrl+G', run: () => document.querySelector<HTMLInputElement>('[data-varead-page-input="true"]')?.focus() },
+        { id: 'print', label: 'Print Current Document / Chapter…', shortcut: 'Ctrl+P', run: handlePrintFocused },
         { id: 'bm', label: isCurrentBookmarked ? 'Remove Bookmark' : 'Bookmark Current Page', run: handleToggleBookmark },
         { id: 'tts', label: 'Read Page Aloud (Sentence Follow-Along)', run: () => void handleOpenTts() }
       );
@@ -1597,6 +1534,8 @@ export const App: React.FC = () => {
   }, [
     handleOpenPicker,
     handleCloseAllTabs,
+    handleCheckUpdates,
+    handlePrintFocused,
     applyDeskMode,
     updateSettings,
     sidebarOpen,
@@ -1619,44 +1558,6 @@ export const App: React.FC = () => {
     const key = wordLookup.word.toLowerCase();
     return persisted.vocabulary.some((v) => v.word.toLowerCase() === key || v.lemma === key);
   }, [wordLookup, persisted.vocabulary]);
-
-  const handleAssignOrSwapTabDrop = useCallback(
-    (draggedTabId: string, targetPane: PaneId) => {
-      if (paneTabIds[targetPane] === draggedTabId) {
-        setFocusedPane(targetPane);
-        return;
-      }
-      const sourcePane = activePaneIds.find((p) => p !== targetPane && paneTabIds[p] === draggedTabId);
-      if (sourcePane) {
-        const sIdx = activePaneIds.indexOf(sourcePane);
-        const tIdx = activePaneIds.indexOf(targetPane);
-        swapTwoPanes(sourcePane, targetPane, {
-          focusTarget: targetPane,
-          toastLabel: `Swapped Pane ${sIdx + 1} ↔ Pane ${tIdx + 1}`,
-        });
-        return;
-      }
-      setPaneTabIds((prev) => assignTabToPaneUnique(prev, targetPane, draggedTabId));
-      clearPaneMeasurementCache(targetPane);
-      setFocusedPane(targetPane);
-    },
-    [activePaneIds, paneTabIds, swapTwoPanes, clearPaneMeasurementCache]
-  );
-
-  const handleDropPaneOnPane = useCallback(
-    (sourcePane: PaneId, targetPane: PaneId) => {
-      setDraggingPaneId(null);
-      if (sourcePane === targetPane) return;
-      const sIdx = activePaneIds.indexOf(sourcePane);
-      const tIdx = activePaneIds.indexOf(targetPane);
-      if (sIdx === -1 || tIdx === -1) return;
-      swapTwoPanes(sourcePane, targetPane, {
-        focusTarget: targetPane,
-        toastLabel: `Swapped Pane ${sIdx + 1} ↔ Pane ${tIdx + 1}`,
-      });
-    },
-    [activePaneIds, swapTwoPanes]
-  );
 
   const renderSinglePane = (pid: PaneId, showHeader: boolean) => {
     const tab = getTabForPane(pid);
@@ -1701,93 +1602,20 @@ export const App: React.FC = () => {
           }}
         >
           {showHeader && (
-            <div
-              className="pane-mini-header"
-              draggable={effectiveDeskCount > 1}
-              onDragStart={(e) => {
-                if (effectiveDeskCount <= 1) return;
-                e.dataTransfer.setData('application/x-varead-pane', pid);
-                e.dataTransfer.effectAllowed = 'move';
-                setDraggingPaneId(pid);
-              }}
-              onDragEnd={() => setDraggingPaneId(null)}
-              title={effectiveDeskCount > 1 ? 'Drag header onto any pane to swap positions' : undefined}
-            >
-              <span className="pane-mini-title">
-                {effectiveDeskCount > 1 && <GripVertical size={12} className="pane-drag-grip" aria-hidden="true" />}
-                <span className="pane-num-pill">P{paneNum}</span>
-                Empty pane
-              </span>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
-                {canOrient && (
-                  <button
-                    className="tool-btn tool-btn-icon"
-                    style={{ height: 22, width: 22 }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.currentTarget.blur();
-                      handleToggleSplitDirection();
-                    }}
-                    title={splitDirection === 'vertical' ? 'Split panes Left / Right' : 'Stack panes Top / Bottom'}
-                    aria-label={splitDirection === 'vertical' ? 'Split panes Left and Right' : 'Stack panes Top and Bottom'}
-                    data-varead-split-orient="true"
-                  >
-                    {splitDirection === 'vertical' ? <Columns2 size={12} /> : <Rows2 size={12} />}
-                  </button>
-                )}
-                {canSwapH && (
-                  <button
-                    className="tool-btn tool-btn-icon"
-                    style={{ height: 22, width: 22 }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.currentTarget.blur();
-                      handleSwapPaneDirection(pid, 'horizontal');
-                    }}
-                    title={swapTargets.horizontalLabel}
-                    aria-label={swapTargets.horizontalLabel}
-                    data-varead-swap-h="true"
-                  >
-                    <ArrowLeftRight size={12} />
-                  </button>
-                )}
-                {canSwapV && (
-                  <button
-                    className="tool-btn tool-btn-icon"
-                    style={{ height: 22, width: 22 }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.currentTarget.blur();
-                      handleSwapPaneDirection(pid, 'vertical');
-                    }}
-                    title={swapTargets.verticalLabel}
-                    aria-label={swapTargets.verticalLabel}
-                    data-varead-swap-v="true"
-                  >
-                    <ArrowUpDown size={12} />
-                  </button>
-                )}
-                {effectiveDeskCount > 1 && (
-                  <button
-                    className="tool-btn tool-btn-icon"
-                    style={{ height: 22, width: 22 }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.currentTarget.blur();
-                      handleClosePane(pid);
-                    }}
-                    title={`Close Pane ${paneNum}`}
-                    aria-label={`Close Pane ${paneNum}`}
-                  >
-                    <X size={13} />
-                  </button>
-                )}
-              </div>
-            </div>
+            <PaneHeader
+              paneId={pid}
+              paneLabel={`P${paneNum}`}
+              title="Empty pane"
+              splitDirection={splitDirection}
+              swapHorizontalTitle={swapTargets.horizontalLabel}
+              swapVerticalTitle={swapTargets.verticalLabel}
+              onToggleSplitDirection={canOrient ? handleToggleSplitDirection : undefined}
+              onSwapHorizontal={canSwapH ? () => handleSwapPaneDirection(pid, 'horizontal') : undefined}
+              onSwapVertical={canSwapV ? () => handleSwapPaneDirection(pid, 'vertical') : undefined}
+              onPaneDragStart={(dragId) => setDraggingPaneId(dragId)}
+              onPaneDragEnd={() => setDraggingPaneId(null)}
+              onClosePane={effectiveDeskCount > 1 ? () => handleClosePane(pid) : undefined}
+            />
           )}
           <div className="empty-state" style={{ flex: 1, justifyContent: 'center' }}>
             <VareadLogo size={36} />
@@ -1805,8 +1633,13 @@ export const App: React.FC = () => {
     const paneDisplayTotal = paneUseVP ? effMap!.totalBookPages : doc.totalPages;
 
     return (
-      <ReaderPane
+      <ErrorBoundary
         key={tab.tabId}
+        scope="pane"
+        title={`Could not display "${doc.title}"`}
+        onClosePane={() => handleCloseTab(tab.tabId)}
+      >
+        <ReaderPane
         paneId={pid}
         paneLabel={`P${paneNum}`}
         swapHorizontalTitle={swapTargets.horizontalLabel}
@@ -1895,6 +1728,7 @@ export const App: React.FC = () => {
         onClosePane={effectiveDeskCount > 1 ? () => handleClosePane(pid) : undefined}
         onCyclePageFooterMode={handleCyclePageFooterMode}
       />
+      </ErrorBoundary>
     );
   };
 
@@ -1942,16 +1776,6 @@ export const App: React.FC = () => {
   const pageTooltip = useVirtualPages && focusedTab && focusedDoc
     ? `Book page ${displayPage} of ${displayTotalPages} (${pageSourceLabel}) · Chapter ${focusedTab.currentPage} of ${focusedDoc.totalPages}`
     : undefined;
-
-  const tabPaneBadges = useMemo<Record<string, string>>(() => {
-    if (effectiveDeskCount <= 1) return {};
-    const badges: Record<string, string> = {};
-    activePaneIds.forEach((pid, idx) => {
-      const tid = paneTabIds[pid];
-      if (tid) badges[tid] = `P${idx + 1}`;
-    });
-    return badges;
-  }, [effectiveDeskCount, activePaneIds, paneTabIds]);
 
   return (
     <div
@@ -2363,6 +2187,7 @@ export const App: React.FC = () => {
             setVoiceModalOpen(true);
           }}
           onToggleSidebar={() => setSidebarOpen((v) => !v)}
+          onPrint={handlePrintFocused}
           onOpenInPane={(docId, paneIdx) => void handleOpenDocById(docId, paneIdx)}
           onDuplicateTab={handleDuplicateTab}
           onCloseTab={handleCloseTab}

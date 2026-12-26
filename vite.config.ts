@@ -1,12 +1,30 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
+/**
+ * Strips the unused 20.6 MB ONNX Runtime WebGPU/JSEP WASM binary from dist/assets/.
+ * Kokoro runs on WASM q8 via its cached Transformers.js runtime, and Piper uses the
+ * standard `ort-wasm-simd-threaded-*.wasm` binary.
+ */
+function pruneUnusedOrtJsepWasm(): Plugin {
+  return {
+    name: 'varead-prune-unused-ort-jsep-wasm',
+    generateBundle(_options, bundle) {
+      for (const fileName of Object.keys(bundle)) {
+        if (/ort-wasm-simd-threaded\.jsep.*\.wasm$/i.test(fileName)) {
+          delete bundle[fileName];
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), pruneUnusedOrtJsepWasm()],
   resolve: {
     alias: {
       // Eliminates the harmless Vite "Module 'stream' has been externalized" warning from sax

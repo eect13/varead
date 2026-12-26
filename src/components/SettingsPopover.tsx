@@ -6,6 +6,11 @@ import {
 } from '../data/pageFooter';
 import { getTtsEngineSpec, resolveActiveTtsEngine } from '../data/ttsEngines';
 import { playPageTurnSound } from '../data/pageTurnSound';
+import {
+  checkForVareadUpdate,
+  CURRENT_APP_VERSION,
+  type UpdateCheckResult,
+} from '../data/updateChecker';
 import { AI_PRESETS } from '../platform/aiClient';
 import {
   CefrLevel,
@@ -70,7 +75,9 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
 }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<SettingsTab>('look');
-  const [pos, setPos] = useState({ left: 16, top: 88, ready: false });
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [pos, setPos] = useState({ left: 16, top: 88, maxHeight: 680, ready: false });
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -81,9 +88,11 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
     const vh = document.documentElement.clientHeight || window.innerHeight;
     const idealLeft = anchorRect ? anchorRect.right - rect.width : vw - rect.width - 12;
     const idealTop = anchorRect ? anchorRect.bottom + 8 : 88;
+    const availableBelow = vh - idealTop - pad;
     setPos({
       left: Math.min(Math.max(pad, idealLeft), Math.max(pad, vw - rect.width - pad)),
-      top: Math.min(Math.max(pad, idealTop), Math.max(pad, vh - rect.height - pad)),
+      top: Math.max(pad, idealTop),
+      maxHeight: Math.max(240, availableBelow),
       ready: true,
     });
   }, [anchorRect, activeTab]);
@@ -163,6 +172,7 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
       style={{
         left: `${pos.left}px`,
         top: `${pos.top}px`,
+        maxHeight: `${pos.maxHeight}px`,
         visibility: pos.ready ? 'visible' : 'hidden',
       }}
     >
@@ -618,6 +628,42 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
           </div>
         </>
       )}
+
+      <div className="popover-update-row">
+        <span>
+          {updateResult?.status === 'update-available' ? (
+            <a
+              className="popover-update-link"
+              href={updateResult.releaseUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              v{updateResult.latestVersion} available ↗
+            </a>
+          ) : updateResult?.status === 'up-to-date' ? (
+            `Varead v${CURRENT_APP_VERSION} · Up to date`
+          ) : updateResult?.status === 'error' ? (
+            updateResult.message
+          ) : (
+            `Varead v${CURRENT_APP_VERSION}`
+          )}
+        </span>
+        <button
+          type="button"
+          className="popover-update-btn"
+          disabled={checkingUpdate}
+          data-varead-check-updates="true"
+          onClick={() => {
+            setCheckingUpdate(true);
+            void checkForVareadUpdate().then((res) => {
+              setUpdateResult(res);
+              setCheckingUpdate(false);
+            });
+          }}
+        >
+          {checkingUpdate ? 'Checking…' : 'Check for updates'}
+        </button>
+      </div>
     </div>
   );
 };

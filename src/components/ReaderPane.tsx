@@ -1,18 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeftRight,
-  ArrowUpDown,
   BookText,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
-  Columns2,
   Copy,
   FileUp,
-  GripVertical,
-  Rows2,
   Sparkles,
   StickyNote,
   Volume2,
@@ -30,17 +23,16 @@ import {
   canStepFixedSpread,
   computeFixedSpreadPages,
   isRtlReadingDirection,
-  resolveSpreadFlipLayout,
   resolveSpreadFlipPages,
   stepFixedSpreadPage,
   swipeDxToPageDelta,
 } from '../data/navigationDirection';
 import { playPageTurnSound } from '../data/pageTurnSound';
-import {
-  PAGE_FOOTER_MODE_META,
-  resolveFixedBadgeLayout,
-  resolveSpreadVisualPages,
-} from '../data/pageFooter';
+import { resolveFixedBadgeLayout } from '../data/pageFooter';
+import { BookFlipOverlay, type ReflowFlipSnapshot } from './BookFlipOverlay';
+import { BookFooter } from './BookFooter';
+import { PaneHeader } from './PaneHeader';
+import { PaneSearchBar } from './PaneSearchBar';
 import {
   applyReflowHighlights,
   applySearchHighlights,
@@ -130,16 +122,7 @@ interface ReaderPaneProps {
   onCyclePageFooterMode?: () => void;
 }
 
-interface BookFlipSnapshot {
-  nonce: number;
-  dir: 'next' | 'prev';
-  fromCol: number;
-  toCol: number;
-  fromHtml: string;
-  toHtml: string;
-  isSpread: boolean;
-  isRtl: boolean;
-}
+type BookFlipSnapshot = ReflowFlipSnapshot;
 
 interface FixedFlipSnapshot {
   nonce: number;
@@ -2527,98 +2510,22 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
       aria-label={`Reader pane showing ${doc.title}`}
     >
       {showMiniHeader && (
-        <div
-          className="pane-mini-header"
-          draggable={Boolean(onSwapHorizontal || onSwapVertical)}
-          onDragStart={(e) => {
-            if (!onSwapHorizontal && !onSwapVertical) return;
-            e.dataTransfer.setData('application/x-varead-pane', paneId);
-            e.dataTransfer.effectAllowed = 'move';
-            onPaneDragStart?.(paneId);
-          }}
-          onDragEnd={() => onPaneDragEnd?.()}
-          title={onSwapHorizontal || onSwapVertical ? 'Drag header onto any pane to swap positions' : undefined}
-        >
-          <span className="pane-mini-title">
-            {(onSwapHorizontal || onSwapVertical) && (
-              <GripVertical size={12} className="pane-drag-grip" aria-hidden="true" />
-            )}
-            {paneLabel && <span className="pane-num-pill">{paneLabel}</span>}
-            <span className={`tab-format-dot fmt-${doc.format}`} style={{ marginRight: 6 }}>
-              {doc.format}
-            </span>
-            {doc.title} · p.{displayBookPage ?? tab.currentPage}/{displayTotalBookPages ?? doc.totalPages}
-          </span>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
-            {onToggleSplitDirection && (
-              <button
-                className="tool-btn tool-btn-icon"
-                style={{ height: 22, width: 22 }}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.currentTarget.blur();
-                  onToggleSplitDirection();
-                }}
-                title={splitDirection === 'vertical' ? 'Split panes Left / Right' : 'Stack panes Top / Bottom'}
-                aria-label={splitDirection === 'vertical' ? 'Split panes Left and Right' : 'Stack panes Top and Bottom'}
-                data-varead-split-orient="true"
-              >
-                {splitDirection === 'vertical' ? <Columns2 size={12} /> : <Rows2 size={12} />}
-              </button>
-            )}
-            {onSwapHorizontal && (
-              <button
-                className="tool-btn tool-btn-icon"
-                style={{ height: 22, width: 22 }}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.currentTarget.blur();
-                  onSwapHorizontal();
-                }}
-                title={swapHorizontalTitle || 'Swap Left ↔ Right'}
-                aria-label={swapHorizontalTitle || 'Swap Left and Right'}
-                data-varead-swap-h="true"
-              >
-                <ArrowLeftRight size={12} />
-              </button>
-            )}
-            {onSwapVertical && (
-              <button
-                className="tool-btn tool-btn-icon"
-                style={{ height: 22, width: 22 }}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.currentTarget.blur();
-                  onSwapVertical();
-                }}
-                title={swapVerticalTitle || 'Swap Top ↕ Bottom'}
-                aria-label={swapVerticalTitle || 'Swap Top and Bottom'}
-                data-varead-swap-v="true"
-              >
-                <ArrowUpDown size={12} />
-              </button>
-            )}
-            {onClosePane && (
-              <button
-                className="tool-btn tool-btn-icon"
-                style={{ height: 22, width: 22 }}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.currentTarget.blur();
-                  onClosePane();
-                }}
-                title={paneLabel ? `Close Pane ${paneLabel.replace('P', '')}` : 'Close pane'}
-                aria-label={paneLabel ? `Close Pane ${paneLabel.replace('P', '')}` : 'Close pane'}
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-        </div>
+        <PaneHeader
+          paneId={paneId}
+          paneLabel={paneLabel}
+          title={doc.title}
+          format={doc.format}
+          pageSummary={`p.${displayBookPage ?? tab.currentPage}/${displayTotalBookPages ?? doc.totalPages}`}
+          splitDirection={splitDirection}
+          swapHorizontalTitle={swapHorizontalTitle}
+          swapVerticalTitle={swapVerticalTitle}
+          onToggleSplitDirection={onToggleSplitDirection}
+          onSwapHorizontal={onSwapHorizontal}
+          onSwapVertical={onSwapVertical}
+          onPaneDragStart={onPaneDragStart}
+          onPaneDragEnd={onPaneDragEnd}
+          onClosePane={onClosePane}
+        />
       )}
 
       {doc.integrity &&
@@ -2671,99 +2578,22 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
         )}
 
       {searchOpen && (
-        <div className="pane-search-wrap" role="search">
-          <div className="pane-search-bar">
-            <input
-              ref={searchInputRef}
-              className="pane-search-input"
-              placeholder="Find in document..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  if (searchListOpen && searchMatches.length > 0) setSearchListOpen(false);
-                  else onCloseSearch();
-                } else if (e.key === 'Enter') {
-                  jumpToMatch(e.shiftKey ? activeMatchIdx - 1 : activeMatchIdx + 1);
-                }
-              }}
-            />
-            <span className="search-count">
-              {searchMatches.length > 0 ? `${activeMatchIdx + 1}/${searchMatches.length}` : '0/0'}
-            </span>
-            {doc.format === 'pdf' &&
-              doc.indexedPages !== undefined &&
-              doc.indexedPages < doc.totalPages && (
-                <span
-                  className="search-count"
-                  style={{ color: 'var(--accent)', fontSize: 10 }}
-                  title="Indexing remaining PDF pages in the background for full-book search"
-                >
-                  Indexing {doc.indexedPages}/{doc.totalPages}…
-                </span>
-              )}
-            {searchMatches.length > 0 && (
-              <button
-                className={`tool-btn tool-btn-icon ${searchListOpen ? 'active' : ''}`}
-                style={{ height: 24, width: 24 }}
-                onClick={() => setSearchListOpen((v) => !v)}
-                aria-label="Toggle match previews"
-                title={searchListOpen ? 'Hide match snippets' : 'Show match snippets'}
-              >
-                <BookText size={12} />
-              </button>
-            )}
-            <button
-              className="tool-btn tool-btn-icon"
-              style={{ height: 24, width: 24 }}
-              disabled={searchMatches.length === 0}
-              onClick={() => jumpToMatch(activeMatchIdx - 1)}
-              aria-label="Previous match"
-            >
-              <ChevronUp size={13} />
-            </button>
-            <button
-              className="tool-btn tool-btn-icon"
-              style={{ height: 24, width: 24 }}
-              disabled={searchMatches.length === 0}
-              onClick={() => jumpToMatch(activeMatchIdx + 1)}
-              aria-label="Next match"
-            >
-              <ChevronDown size={13} />
-            </button>
-            <button
-              className="tool-btn tool-btn-icon"
-              style={{ height: 24, width: 24 }}
-              onClick={onCloseSearch}
-              aria-label="Close search"
-            >
-              <X size={13} />
-            </button>
-          </div>
-          {searchListOpen && searchQuery.trim() && searchMatches.length > 0 && (
-            <div className="search-results-dropdown" role="listbox" aria-label="Search results">
-              {searchMatches.slice(0, 60).map((m, idx) => (
-                <button
-                  key={`sm-${m.page}-${m.occurrenceInPage}-${idx}`}
-                  type="button"
-                  role="option"
-                  aria-selected={idx === activeMatchIdx}
-                  className={`search-result-row ${idx === activeMatchIdx ? 'active' : ''}`}
-                  onClick={() => jumpToMatch(idx)}
-                >
-                  <span className="search-result-page">p.{m.displayPage ?? m.page}</span>
-                  <span className="search-result-snippet">
-                    {m.snippet.slice(0, m.matchStart)}
-                    <mark className="search-result-hit">
-                      {m.snippet.slice(m.matchStart, m.matchStart + m.matchLen)}
-                    </mark>
-                    {m.snippet.slice(m.matchStart + m.matchLen)}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <PaneSearchBar
+          inputRef={searchInputRef}
+          searchQuery={searchQuery}
+          searchMatches={searchMatches}
+          activeMatchIdx={activeMatchIdx}
+          searchListOpen={searchListOpen}
+          pdfIndexingLabel={
+            doc.format === 'pdf' && doc.indexedPages !== undefined && doc.indexedPages < doc.totalPages
+              ? `Indexing ${doc.indexedPages}/${doc.totalPages}…`
+              : null
+          }
+          onChangeQuery={setSearchQuery}
+          onToggleList={() => setSearchListOpen((v) => !v)}
+          onJumpToMatch={jumpToMatch}
+          onClose={onCloseSearch}
+        />
       )}
 
       <div
@@ -3023,26 +2853,6 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
                 : ` · ~${remMin}m left`;
           const footerMode = settings.pageFooterMode ?? 'classic';
           const footerAlign = settings.pageNumberAlign ?? 'outer';
-          const visualSpread = resolveSpreadVisualPages(leftBookPage, rightBookPage, isRtlNav);
-          const footerPageLabel =
-            rightBookPage && rightBookPage > leftBookPage
-              ? `Pages ${leftBookPage}–${rightBookPage} of ${totalDisplay}`
-              : `Page ${leftBookPage} of ${totalDisplay}`;
-          const footerTooltip =
-            footerMode === 'hidden'
-              ? 'Click to show page numbers'
-              : `${PAGE_FOOTER_MODE_META[footerMode].label} — click to cycle style`;
-          const handleFooterClick = (e: React.MouseEvent | React.KeyboardEvent) => {
-            e.stopPropagation();
-            onCyclePageFooterMode?.();
-          };
-          const handleFooterKeyDown = (e: React.KeyboardEvent) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              e.stopPropagation();
-              onCyclePageFooterMode?.();
-            }
-          };
 
           return (
             <div
@@ -3132,127 +2942,22 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
                       <div dangerouslySetInnerHTML={{ __html: displayHtml }} />
                     </article>
                   </div>
-                  <div
-                    className={`reflow-book-footer mode-${footerMode} align-${footerAlign} ${isBookSpread ? 'is-spread' : 'is-single'}`}
-                    style={
-                      isBookSpread && footerMode !== 'hidden'
-                        ? { gridTemplateColumns: `${bookColW}px ${bookColW}px`, columnGap: `${bookGap}px` }
-                        : undefined
-                    }
-                    role="button"
-                    tabIndex={0}
-                    data-varead-book-footer="true"
-                    data-footer-mode={footerMode}
-                    data-footer-align={footerAlign}
-                    title={footerTooltip}
-                    aria-label={footerTooltip}
-                    onClick={handleFooterClick}
-                    onKeyDown={handleFooterKeyDown}
-                  >
-                    {footerMode === 'hidden' ? (
-                      <span className="reflow-footer-restore-hint">Click to show page numbers</span>
-                    ) : isBookSpread ? (
-                      <>
-                        <div className="reflow-footer-col is-left">
-                          {footerMode === 'classic' && footerAlign === 'outer' && (
-                            <>
-                              {visualSpread.leftPage !== null && (
-                                <span className="reflow-book-folio-num" data-varead-folio-left="true">
-                                  {visualSpread.leftPage}
-                                </span>
-                              )}
-                              {doc.title && doc.title !== activeChapter.title && (
-                                <span className="reflow-footer-running is-inner-right">{doc.title}</span>
-                              )}
-                            </>
-                          )}
-                          {footerMode === 'classic' && footerAlign === 'center' && visualSpread.leftPage !== null && (
-                            <span className="reflow-book-folio-num" data-varead-folio-left="true">
-                              {visualSpread.leftPage}
-                            </span>
-                          )}
-                          {footerMode === 'page-only' && visualSpread.leftPage !== null && (
-                            <span className="reflow-book-folio-num" data-varead-folio-left="true">
-                              {visualSpread.leftPage}
-                            </span>
-                          )}
-                          {footerMode === 'detailed' && (
-                            <>
-                              {visualSpread.leftPage !== null && (
-                                <span className="reflow-book-folio-num" data-varead-folio-left="true">
-                                  {visualSpread.leftPage}
-                                </span>
-                              )}
-                              <span className="reflow-footer-running is-inner-right">{activeChapter.title}</span>
-                            </>
-                          )}
-                        </div>
-                        <div className="reflow-footer-col is-right">
-                          {footerMode === 'classic' && footerAlign === 'outer' && (
-                            <>
-                              <span className="reflow-footer-running">{activeChapter.title}</span>
-                              {visualSpread.rightPage !== null && (
-                                <span className="reflow-book-folio-num" data-varead-folio-right="true">
-                                  {visualSpread.rightPage}
-                                </span>
-                              )}
-                            </>
-                          )}
-                          {footerMode === 'classic' && footerAlign === 'center' && visualSpread.rightPage !== null && (
-                            <span className="reflow-book-folio-num" data-varead-folio-right="true">
-                              {visualSpread.rightPage}
-                            </span>
-                          )}
-                          {footerMode === 'page-only' && visualSpread.rightPage !== null && (
-                            <span className="reflow-book-folio-num" data-varead-folio-right="true">
-                              {visualSpread.rightPage}
-                            </span>
-                          )}
-                          {footerMode === 'detailed' && (
-                            <>
-                              <span className="reflow-footer-running">
-                                {totalDisplay} pp. · {progressPct}%{etaLabel}
-                              </span>
-                              {visualSpread.rightPage !== null && (
-                                <span className="reflow-book-folio-num" data-varead-folio-right="true">
-                                  {visualSpread.rightPage}
-                                </span>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      </>
-                    ) : footerMode === 'classic' ? (
-                      footerAlign === 'center' ? (
-                        <span className="reflow-book-folio-num" data-varead-folio-single="true">
-                          {leftBookPage}
-                        </span>
-                      ) : (
-                        <>
-                          <span className="reflow-book-chapter">{activeChapter.title}</span>
-                          <span className="reflow-book-folio-num" data-varead-folio-single="true">
-                            {leftBookPage}
-                          </span>
-                        </>
-                      )
-                    ) : footerMode === 'page-only' ? (
-                      <span className="reflow-book-folio-num" data-varead-folio-single="true">
-                        {leftBookPage}
-                      </span>
-                    ) : (
-                      <>
-                        <span className="reflow-book-chapter">{activeChapter.title}</span>
-                        <span className="reflow-book-folio" data-varead-folio-single="true">
-                          {footerPageLabel} · {progressPct}%{etaLabel}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                  {footerMode === 'detailed' && (
-                    <div className="reflow-book-progress" aria-hidden="true">
-                      <div className="reflow-book-progress-fill" style={{ width: `${progressPct}%` }} />
-                    </div>
-                  )}
+                  <BookFooter
+                    footerMode={footerMode}
+                    footerAlign={footerAlign}
+                    isBookSpread={isBookSpread}
+                    isRtlNav={isRtlNav}
+                    bookColW={bookColW}
+                    bookGap={bookGap}
+                    docTitle={doc.title}
+                    chapterTitle={activeChapter.title}
+                    leftBookPage={leftBookPage}
+                    rightBookPage={rightBookPage}
+                    totalDisplay={totalDisplay}
+                    progressPct={progressPct}
+                    etaLabel={etaLabel}
+                    onCycleMode={onCyclePageFooterMode}
+                  />
                 </div>
 
                 {flipAnim === 'flip' &&
@@ -3299,205 +3004,21 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
                       }
                     : flipSnapshot;
                   if (!snap) return null;
-                  const dragFrame = activeDrag
-                    ? computeDragFlipFrame(activeDrag.progress, activeDrag.isSpread, activeDrag.dir, activeDrag.isRtl)
-                    : undefined;
-                  const overlayCls = dragFrame ? 'book-flip-overlay is-dragging' : 'book-flip-overlay';
-                  const overlayStyle = undefined;
-
-                  const renderLeafHalf = (
-                    html: string,
-                    colIndex: number,
-                    side: 'left' | 'right'
-                  ) => (
-                    <div className="book-leaf-clip">
-                      <article
-                        className={`reflow-book-columns no-turn-anim ${writingClass}`.trim()}
-                        style={{
-                          ...reflowStyle,
-                          position: 'absolute',
-                          top: `${bookPadY}px`,
-                          left: side === 'left' ? `${bookPadX}px` : `${-(bookColW + bookGap / 2)}px`,
-                          width: `${bookClipW}px`,
-                          height: `${bookClipH}px`,
-                          columnWidth: `${bookColW}px`,
-                          columnGap: `${bookGap}px`,
-                          transform: bookColumnTransformX(colIndex, bookColStride, settings.writingMode),
-                          '--book-col-h': `${bookClipH}px`,
-                        } as React.CSSProperties}
-                      >
-                        <div dangerouslySetInnerHTML={{ __html: html }} />
-                      </article>
-                    </div>
-                  );
-
-                  const renderSingleLeaf = (html: string, colIndex: number) => (
-                    <div className="book-leaf-clip">
-                      <article
-                        className={`reflow-book-columns no-turn-anim ${writingClass}`.trim()}
-                        style={{
-                          ...reflowStyle,
-                          position: 'absolute',
-                          top: `${bookPadY}px`,
-                          left: `${bookPadX}px`,
-                          width: `${bookClipW}px`,
-                          height: `${bookClipH}px`,
-                          columnWidth: `${bookColW}px`,
-                          columnGap: `${bookGap}px`,
-                          transform: bookColumnTransformX(colIndex, bookColStride, settings.writingMode),
-                          '--book-col-h': `${bookClipH}px`,
-                        } as React.CSSProperties}
-                      >
-                        <div dangerouslySetInnerHTML={{ __html: html }} />
-                      </article>
-                    </div>
-                  );
-
-                  if (snap.isSpread) {
-                    const layout = resolveSpreadFlipLayout(
-                      snap.fromCol,
-                      snap.toCol,
-                      snap.dir,
-                      snap.isRtl
-                    );
-                    const revealCol =
-                      layout.frontSide === 'right'
-                        ? snap.isRtl
-                          ? snap.toCol
-                          : snap.toCol + 1
-                        : snap.isRtl
-                          ? snap.toCol + 1
-                          : snap.toCol;
-
-                    return (
-                      <div key={`flip-${snap.nonce}`} className={overlayCls} style={overlayStyle} aria-hidden="true">
-                        <div className={`book-spread-hold side-${layout.holdSide}`}>
-                          {renderLeafHalf(snap.fromHtml, layout.holdCol, layout.holdSide)}
-                        </div>
-                        {dragFrame && (
-                          <div className={`book-spread-reveal side-${layout.frontSide}`}>
-                            {renderLeafHalf(snap.toHtml, revealCol, layout.frontSide)}
-                          </div>
-                        )}
-                        <div
-                          className={`book-under-shadow shadow-reveal side-${layout.frontSide}`}
-                          style={
-                            dragFrame
-                              ? { opacity: dragFrame.revealShadowOpacity, transform: `scaleX(${dragFrame.revealShadowScaleX})` }
-                              : undefined
-                          }
-                        />
-                        <div
-                          className={`book-under-shadow shadow-land side-${layout.backSide}`}
-                          style={
-                            dragFrame
-                              ? { opacity: dragFrame.landShadowOpacity, transform: `scaleX(${dragFrame.landShadowScaleX})` }
-                              : undefined
-                          }
-                        />
-                        <div
-                          className={`book-flip-leaf ${layout.turnToLeft ? 'spread-to-left' : 'spread-to-right'}`}
-                          style={dragFrame ? { transform: dragFrame.leafTransform } : undefined}
-                        >
-                          <div
-                            className="book-flip-face front"
-                            style={dragFrame ? { opacity: dragFrame.frontOpacity } : undefined}
-                          >
-                            {renderLeafHalf(snap.fromHtml, layout.frontCol, layout.frontSide)}
-                            <div
-                              className="book-leaf-glare"
-                              style={
-                                dragFrame
-                                  ? { opacity: dragFrame.glareOpacity, backgroundPosition: dragFrame.glareFrontPos }
-                                  : undefined
-                              }
-                            />
-                          </div>
-                          <div
-                            className="book-flip-face back"
-                            style={dragFrame ? { opacity: dragFrame.backOpacity } : undefined}
-                          >
-                            {renderLeafHalf(snap.toHtml, layout.backCol, layout.backSide)}
-                            <div
-                              className="book-leaf-glare"
-                              style={
-                                dragFrame
-                                  ? { opacity: dragFrame.glareOpacity, backgroundPosition: dragFrame.glareBackPos }
-                                  : undefined
-                              }
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  const leafClass =
-                    snap.dir === 'next'
-                      ? snap.isRtl
-                        ? 'single-peel-right'
-                        : 'single-peel-left'
-                      : snap.isRtl
-                        ? 'single-land-right'
-                        : 'single-land-left';
-                  const singleCol = snap.dir === 'next' ? snap.fromCol : snap.toCol;
-                  const singleHtml = snap.dir === 'next' ? snap.fromHtml : snap.toHtml;
-
                   return (
-                    <div key={`flip-${snap.nonce}`} className={overlayCls} style={overlayStyle} aria-hidden="true">
-                      {snap.dir === 'prev' && (
-                        <div className="book-single-hold">
-                          {renderSingleLeaf(snap.fromHtml, snap.fromCol)}
-                        </div>
-                      )}
-                      {dragFrame && snap.dir === 'next' && (
-                        <div className="book-single-hold">
-                          {renderSingleLeaf(snap.toHtml, snap.toCol)}
-                        </div>
-                      )}
-                      <div
-                        className={`book-under-shadow ${snap.dir === 'prev' ? 'shadow-land' : 'shadow-reveal'} ${snap.isRtl ? 'side-full-right' : 'side-full-left'}`}
-                        style={
-                          dragFrame
-                            ? snap.dir === 'prev'
-                              ? { opacity: dragFrame.landShadowOpacity, transform: `scaleX(${dragFrame.landShadowScaleX})` }
-                              : { opacity: dragFrame.revealShadowOpacity, transform: `scaleX(${dragFrame.revealShadowScaleX})` }
-                            : undefined
-                        }
-                      />
-                      <div
-                        className={`book-flip-leaf ${leafClass}`}
-                        style={dragFrame ? { transform: dragFrame.leafTransform } : undefined}
-                      >
-                        <div
-                          className="book-flip-face front"
-                          style={dragFrame ? { opacity: dragFrame.frontOpacity } : undefined}
-                        >
-                          {renderSingleLeaf(singleHtml, singleCol)}
-                          <div
-                            className="book-leaf-glare"
-                            style={
-                              dragFrame
-                                ? { opacity: dragFrame.glareOpacity, backgroundPosition: dragFrame.glareFrontPos }
-                                : undefined
-                            }
-                          />
-                        </div>
-                        <div
-                          className="book-flip-face back paper-underside"
-                          style={dragFrame ? { opacity: dragFrame.backOpacity } : undefined}
-                        >
-                          <div
-                            className="book-leaf-glare"
-                            style={
-                              dragFrame
-                                ? { opacity: dragFrame.glareOpacity, backgroundPosition: dragFrame.glareBackPos }
-                                : undefined
-                            }
-                          />
-                        </div>
-                      </div>
-                    </div>
+                    <BookFlipOverlay
+                      snap={snap}
+                      dragProgress={activeDrag?.progress}
+                      writingClass={writingClass}
+                      writingMode={settings.writingMode}
+                      reflowStyle={reflowStyle}
+                      bookPadX={bookPadX}
+                      bookPadY={bookPadY}
+                      bookColW={bookColW}
+                      bookClipW={bookClipW}
+                      bookClipH={bookClipH}
+                      bookGap={bookGap}
+                      bookColStride={bookColStride}
+                    />
                   );
                 })()}
               </div>

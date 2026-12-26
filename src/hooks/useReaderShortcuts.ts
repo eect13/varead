@@ -53,6 +53,7 @@ interface UseReaderShortcutsOptions {
   onSetZenMode: React.Dispatch<React.SetStateAction<boolean>>;
   onToggleSidebar: () => void;
   onOpenPicker: () => Promise<void>;
+  onPrint?: () => void;
   onApplyDeskMode: (mode: DeskMode) => void;
   onCloseTab: (tabId: string) => void;
   onSelectTabInPane: (paneId: PaneId, tabId: string) => void;
@@ -104,6 +105,11 @@ export function useReaderShortcuts(opts: UseReaderShortcutsOptions): void {
       if (mod && e.key.toLowerCase() === 'o') {
         e.preventDefault();
         void opts.onOpenPicker();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'p' && opts.focusedTab && opts.onPrint) {
+        e.preventDefault();
+        opts.onPrint();
         return;
       }
       if (mod && e.key.toLowerCase() === 'b') {

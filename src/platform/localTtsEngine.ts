@@ -7,6 +7,7 @@ import {
 import type {
   TtsWorkerAction,
   TtsWorkerAudioResult,
+  TtsWorkerRequest,
   TtsWorkerResponse,
 } from './ttsWorker';
 
@@ -17,23 +18,14 @@ export interface VoiceDownloadProgress {
   total?: number;
 }
 
-const KOKORO_MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX';
-const KOKORO_VOICE_BASE =
-  'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices';
 const KOKORO_READY_KEY = 'varead-kokoro-ready';
-const TRANSFORMERS_CACHE = 'transformers-cache';
-const KOKORO_VOICES_CACHE = 'kokoro-voices';
 const PIPER_RUNTIME_CACHE = 'piper-runtime-v1';
 
 type PiperModule = typeof piperMod;
 type PiperSession = InstanceType<PiperModule['TtsSession']>;
-type KokoroModule = typeof import('kokoro-js');
-type KokoroInstance = Awaited<ReturnType<KokoroModule['KokoroTTS']['from_pretrained']>>;
 
 let cachedPiperSession: { voiceId: string; session: PiperSession } | null = null;
 let cachedPiperWasmUrls: { piperWasm: string; piperData: string } | null = null;
-let kokoroInstancePromise: Promise<KokoroInstance> | null = null;
-let kokoroInstance: KokoroInstance | null = null;
 
 // Dedicated ES Module Web Worker keeps ONNX/WASM synthesis & downloads off the UI thread
 interface PendingWorkerCall {
@@ -390,28 +382,22 @@ export async function synthesizePiperSpeech(
 }
 
 // ---------------------------------------------------------------------------
-// Kokoro-82M (Transformers.js Cache Storage via kokoro-js, WASM q8, EN only)
+// Kokoro-82M (Runs strictly inside dedicated ttsWorker to avoid duplicate 2.1 MB bundle)
 // ---------------------------------------------------------------------------
 
-async function precacheKokoroVoice(voiceId: string): Promise<void> {
-  if (!voiceId) return;
-  try {
-    if (typeof caches === 'undefined') return;
-    const url = `${KOKORO_VOICE_BASE}/${voiceId}.bin`;
-    const cache = await caches.open(KOKORO_VOICES_CACHE);
-    const existing = await cache.match(url);
-    if (existing) return;
-    const res = await fetch(url);
-    if (res.ok) {
-      await cache.put(url, res);
-    }
-  } catch {
-    // Non-fatal fallback
+function requireTtsWorkerCall<T>(
+  action: TtsWorkerAction,
+  payload: Omit<TtsWorkerRequest, 'id' | 'action'>,
+  onProgress?: (p: VoiceDownloadProgress) => void
+): Promise<T> {
+  const workerCall = callTtsWorker<T>(action, payload, onProgress);
+  if (!workerCall) {
+    return Promise.reject(new Error('Web Workers are required for Kokoro-82M neural speech.'));
   }
+  return workerCall;
 }
 
 export async function isKokoroModelDownloaded(): Promise<boolean> {
-  if (kokoroInstance) return true;
   const workerCall = callTtsWorker<boolean>('kokoro:isDownloaded', {});
   if (workerCall) {
     try {
@@ -419,18 +405,6 @@ export async function isKokoroModelDownloaded(): Promise<boolean> {
       if (ready) {
         setKokoroReadyFlag(true);
         return true;
-      }
-    } catch {
-      // Fallback to localStorage flag
-    }
-  } else {
-    try {
-      if (typeof caches !== 'undefined') {
-        const cache = await caches.open(TRANSFORMERS_CACHE);
-        const keys = await cache.keys();
-        if (keys.some((req) => req.url.toLowerCase().includes('kokoro-82m'))) {
-          return true;
-        }
       }
     } catch {
       // Fallback to localStorage flag
@@ -443,84 +417,16 @@ export async function isKokoroModelDownloaded(): Promise<boolean> {
   }
 }
 
-async function loadKokoroInstance(
-  onProgress?: (p: VoiceDownloadProgress) => void
-): Promise<KokoroInstance> {
-  if (kokoroInstance) return kokoroInstance;
-  if (kokoroInstancePromise) return kokoroInstancePromise;
-
-  kokoroInstancePromise = (async () => {
-    const { KokoroTTS } = await import('kokoro-js');
-    const progressCallback = onProgress
-      ? (info: unknown) => {
-          if (!info || typeof info !== 'object') return;
-          const rec = info as {
-            status?: string;
-            file?: string;
-            progress?: number;
-            loaded?: number;
-            total?: number;
-          };
-          const pct =
-            typeof rec.progress === 'number'
-              ? Math.max(0, Math.min(100, Math.round(rec.progress)))
-              : rec.total && rec.total > 0 && rec.loaded
-                ? Math.max(0, Math.min(100, Math.round((rec.loaded / rec.total) * 100)))
-                : rec.status === 'ready' || rec.status === 'done'
-                  ? 100
-                  : 0;
-          const shortFile = rec.file ? rec.file.split('/').pop() || rec.file : 'Kokoro-82M';
-          const sizeInfo =
-            rec.total && rec.total > 1024 * 1024
-              ? ` (${formatBytesMb(rec.loaded ?? 0)} / ${formatBytesMb(rec.total)} MB)`
-              : '';
-          onProgress({
-            percent: pct,
-            loaded: rec.loaded,
-            total: rec.total,
-            label: rec.status === 'ready' ? 'Kokoro-82M ready' : `Loading ${shortFile}${sizeInfo}`,
-          });
-        }
-      : undefined;
-
-    // Run q8 directly on WASM — avoids WebGPU+q8 dequantization ping-pong stalls
-    const inst = await KokoroTTS.from_pretrained(KOKORO_MODEL_ID, {
-      dtype: 'q8',
-      device: 'wasm',
-      progress_callback: progressCallback,
-    });
-    kokoroInstance = inst;
-    setKokoroReadyFlag(true);
-    return inst;
-  })().finally(() => {
-    kokoroInstancePromise = null;
-  });
-
-  return kokoroInstancePromise;
-}
-
 export async function downloadKokoroModel(
   onProgress?: (p: VoiceDownloadProgress) => void,
   rawVoiceId?: string
 ): Promise<void> {
   const voiceId = resolveValidVoiceId('kokoro', rawVoiceId);
-  const workerCall = callTtsWorker<boolean>('kokoro:download', { voiceId }, onProgress);
-  if (workerCall) {
-    await workerCall;
-    setKokoroReadyFlag(true);
-    return;
-  }
-  await loadKokoroInstance(onProgress);
-  await Promise.all([
-    precacheKokoroVoice('af_heart'),
-    voiceId !== 'af_heart' ? precacheKokoroVoice(voiceId) : Promise.resolve(),
-  ]);
-  onProgress?.({ percent: 100, label: 'Kokoro-82M downloaded & ready offline' });
+  await requireTtsWorkerCall<boolean>('kokoro:download', { voiceId }, onProgress);
+  setKokoroReadyFlag(true);
 }
 
 export async function removeKokoroModel(): Promise<void> {
-  kokoroInstance = null;
-  kokoroInstancePromise = null;
   const workerCall = callTtsWorker<boolean>('kokoro:remove', {});
   if (workerCall) {
     try {
@@ -528,22 +434,6 @@ export async function removeKokoroModel(): Promise<void> {
     } catch {
       // Ignore worker remove failure
     }
-    setKokoroReadyFlag(false);
-    return;
-  }
-  try {
-    if (typeof caches !== 'undefined') {
-      const cache = await caches.open(TRANSFORMERS_CACHE);
-      const keys = await cache.keys();
-      await Promise.all(
-        keys
-          .filter((req) => req.url.toLowerCase().includes('kokoro-82m'))
-          .map((req) => cache.delete(req))
-      );
-      await caches.delete(KOKORO_VOICES_CACHE);
-    }
-  } catch {
-    // Ignore cache delete failure
   }
   setKokoroReadyFlag(false);
 }
@@ -557,28 +447,13 @@ export async function synthesizeKokoroSpeech(
   const cleanText = prepareSpeechText(text);
   if (!hasSpeakableContent(cleanText)) throw new Error('EMPTY_SPEECH');
   const voiceId = resolveValidVoiceId('kokoro', rawVoiceId);
-  const workerCall = callTtsWorker<TtsWorkerAudioResult>(
+  const res = await requireTtsWorkerCall<TtsWorkerAudioResult>(
     'kokoro:synthesize',
     { text: cleanText, voiceId, speed },
     onProgress
   );
-  if (workerCall) {
-    const res = await workerCall;
-    setKokoroReadyFlag(true);
-    return new Blob([res.buffer], { type: res.mimeType || 'audio/wav' });
-  }
-  const tts = await loadKokoroInstance(onProgress);
-  await precacheKokoroVoice(voiceId);
-  const audio = await tts.generate(cleanText, {
-    voice: voiceId as never,
-    speed: Math.max(0.5, Math.min(2.5, speed || 1)),
-  });
-  const maybeBlobFn = (audio as { toBlob?: () => Blob }).toBlob;
-  if (typeof maybeBlobFn === 'function') {
-    return maybeBlobFn.call(audio);
-  }
-  const raw = audio as unknown as { audio: Float32Array; sampling_rate: number };
-  return encodeFloat32WavBlob(raw.audio, raw.sampling_rate || 24000);
+  setKokoroReadyFlag(true);
+  return new Blob([res.buffer], { type: res.mimeType || 'audio/wav' });
 }
 
 /**
@@ -605,12 +480,6 @@ export async function warmupTtsEngine(
       const stored = await listDownloadedPiperVoices();
       if (stored.includes(voiceId)) {
         await getOrCreatePiperSession(voiceId);
-      }
-    } else {
-      const ready = await isKokoroModelDownloaded();
-      if (ready) {
-        await loadKokoroInstance();
-        await precacheKokoroVoice(voiceId);
       }
     }
   } catch {

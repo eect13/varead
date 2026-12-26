@@ -9,6 +9,7 @@ import {
   Maximize2,
   Minimize2,
   Pencil,
+  Printer,
   RotateCcw,
   Scan,
   Sparkles,
@@ -56,6 +57,7 @@ interface ContextMenuProps {
   onOpenAiSettings: () => void;
   onOpenVoiceSettings?: () => void;
   onToggleSidebar: () => void;
+  onPrint?: () => void;
   onOpenInPane: (docId: string, paneIndex: 2 | 3 | 4) => void;
   onDuplicateTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
@@ -96,6 +98,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onOpenAiSettings,
   onOpenVoiceSettings,
   onToggleSidebar,
+  onPrint,
   onOpenInPane,
   onDuplicateTab,
   onCloseTab,
@@ -406,6 +409,12 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
               <span className="ctx-item-left"><Volume2 size={14} /> Read Aloud &amp; Voices</span>
             </button>
           )}
+          {onPrint && (
+            <button role="menuitem" className="ctx-item" onClick={() => run(onPrint)}>
+              <span className="ctx-item-left"><Printer size={14} /> Print…</span>
+              <span className="ctx-kbd">Ctrl+P</span>
+            </button>
+          )}
           <button role="menuitem" className="ctx-item" onClick={() => run(onToggleSidebar)}>
             <span className="ctx-item-left"><Columns2 size={14} /> Toggle Sidebar</span>
             <span className="ctx-kbd">Ctrl+B</span>
@@ -466,6 +475,12 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           {onOpenVoiceSettings && (
             <button role="menuitem" className="ctx-item" onClick={() => run(onOpenVoiceSettings)}>
               <span className="ctx-item-left"><Volume2 size={14} /> Read Aloud &amp; Voices</span>
+            </button>
+          )}
+          {onPrint && (
+            <button role="menuitem" className="ctx-item" onClick={() => run(onPrint)}>
+              <span className="ctx-item-left"><Printer size={14} /> Print…</span>
+              <span className="ctx-kbd">Ctrl+P</span>
             </button>
           )}
           <div className="ctx-sep" />

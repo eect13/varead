@@ -9,7 +9,7 @@ import type { DocumentFormat, DocumentIntegrityReport } from '../types/reader';
  */
 export const SAFE_EBOOK_PURIFY_CONFIG = {
   ALLOWED_URI_REGEXP:
-    /^(?:(?:https?|mailto|tel|blob|data):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+    /^(?:(?:https?|mailto|tel|blob):|data:image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon);|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
   FORBID_TAGS: ['script', 'iframe', 'style', 'object', 'embed', 'form'],
   FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'style'],
   ADD_ATTR: [
@@ -32,7 +32,25 @@ export function rewriteSelfClosingNonVoidTags(raw: string): string {
   return raw.replace(NON_VOID_SELF_CLOSING_RE, '<$1$2></$1>');
 }
 
+const UNSAFE_DATA_URI_RE =
+  /^\s*data:(?!image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon);)/i;
+
+let purifyDataHookInstalled = false;
+function ensurePurifyDataUriHook(): void {
+  if (purifyDataHookInstalled) return;
+  purifyDataHookInstalled = true;
+  DOMPurify.addHook('uponSanitizeAttribute', (_node, data) => {
+    if (
+      (data.attrName === 'src' || data.attrName === 'href' || data.attrName === 'xlink:href') &&
+      UNSAFE_DATA_URI_RE.test(data.attrValue)
+    ) {
+      data.keepAttr = false;
+    }
+  });
+}
+
 export function sanitizeEbookHtml(html: string): string {
+  ensurePurifyDataUriHook();
   return DOMPurify.sanitize(rewriteSelfClosingNonVoidTags(html), SAFE_EBOOK_PURIFY_CONFIG);
 }
 

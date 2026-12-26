@@ -6,6 +6,7 @@ use std::io::Write;
 use std::path::Path;
 
 pub const STATE_FILE_NAME: &str = "varead-state.json";
+pub const WINDOW_STATE_FILE_NAME: &str = "varead-window.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -171,10 +172,24 @@ pub struct ReaderSettings {
     pub spread_cover_page: Option<bool>,
     #[serde(default)]
     pub page_turn_sound: Option<bool>,
+    #[serde(default = "default_page_footer_mode")]
+    pub page_footer_mode: Option<String>,
+    #[serde(default = "default_page_number_align")]
+    pub page_number_align: Option<String>,
     #[serde(default)]
     pub ai_config: AiProviderConfig,
     #[serde(default)]
     pub tts_config: TtsConfig,
+    /// Preserves any unknown future frontend settings so upgrades never silently wipe them.
+    #[serde(flatten)]
+    pub extra: HashMap<String, serde_json::Value>,
+}
+
+fn default_page_footer_mode() -> Option<String> {
+    Some("classic".to_string())
+}
+fn default_page_number_align() -> Option<String> {
+    Some("outer".to_string())
 }
 
 fn default_theme() -> String {
@@ -222,8 +237,11 @@ impl Default for ReaderSettings {
             page_flip_animation: Some("flip".to_string()),
             spread_cover_page: Some(false),
             page_turn_sound: Some(false),
+            page_footer_mode: default_page_footer_mode(),
+            page_number_align: default_page_number_align(),
             ai_config: AiProviderConfig::default(),
             tts_config: TtsConfig::default(),
+            extra: HashMap::new(),
         }
     }
 }
@@ -311,6 +329,37 @@ pub struct DocumentViewPrefs {
     pub fit_mode: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionTabRecord {
+    pub path: String,
+    #[serde(default)]
+    pub pane_id: Option<String>,
+    pub page: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenSessionState {
+    pub desk_mode: u8,
+    pub split_direction: String,
+    pub split_ratio: f64,
+    pub focused_pane: String,
+    #[serde(default)]
+    pub tabs: Vec<SessionTabRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowGeometry {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    #[serde(default)]
+    pub maximized: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PersistedState {
@@ -330,37 +379,80 @@ pub struct PersistedState {
     pub scroll_offsets: HashMap<String, f64>,
     #[serde(default)]
     pub doc_view_prefs: HashMap<String, DocumentViewPrefs>,
+    #[serde(default)]
+    pub session: Option<OpenSessionState>,
+    /// Preserves any unknown future top-level state fields.
+    #[serde(flatten)]
+    pub extra: HashMap<String, serde_json::Value>,
 }
 
-/// Writes JSON state atomically using a sibling temp file followed by rename
-/// so a crash or power loss never truncates the user's library/annotations.
-pub fn write_state_atomic(dir: &Path, state: &PersistedState) -> Result<(), AppError> {
+/// Safely writes bytes with `.tmp` sync + `.bak` swap + rollback on rename error
+/// so a crash or power loss on Windows can never wipe the user's library/annotations.
+fn write_bytes_safely(dir: &Path, file_name: &str, bytes: &[u8]) -> Result<(), AppError> {
     fs::create_dir_all(dir)?;
-    let target = dir.join(STATE_FILE_NAME);
-    let tmp = dir.join(format!("{STATE_FILE_NAME}.tmp"));
-    let json = serde_json::to_vec_pretty(state)?;
+    let target = dir.join(file_name);
+    let tmp = dir.join(format!("{file_name}.tmp"));
+    let bak = dir.join(format!("{file_name}.bak"));
 
     {
         let mut file = fs::File::create(&tmp)?;
-        file.write_all(&json)?;
+        file.write_all(bytes)?;
         file.sync_all()?;
     }
 
-    if target.exists() {
-        let _ = fs::remove_file(&target);
+    let moved_existing_to_bak = if target.exists() {
+        if bak.exists() {
+            let _ = fs::remove_file(&bak);
+        }
+        fs::rename(&target, &bak).is_ok()
+    } else {
+        false
+    };
+
+    if let Err(err) = fs::rename(&tmp, &target) {
+        if moved_existing_to_bak && bak.exists() {
+            let _ = fs::rename(&bak, &target);
+        }
+        let _ = fs::remove_file(&tmp);
+        return Err(err.into());
     }
-    fs::rename(&tmp, &target)?;
+
+    if bak.exists() {
+        let _ = fs::remove_file(&bak);
+    }
     Ok(())
+}
+
+/// Writes JSON state atomically using `.tmp` -> `.bak` -> target replacement.
+pub fn write_state_atomic(dir: &Path, state: &PersistedState) -> Result<(), AppError> {
+    let json = serde_json::to_vec_pretty(state)?;
+    write_bytes_safely(dir, STATE_FILE_NAME, &json)
 }
 
 pub fn read_state(dir: &Path) -> Result<PersistedState, AppError> {
     let target = dir.join(STATE_FILE_NAME);
-    if !target.exists() {
+    let bak = dir.join(format!("{STATE_FILE_NAME}.bak"));
+    let source = if target.exists() {
+        target
+    } else if bak.exists() {
+        bak
+    } else {
         return Ok(PersistedState::default());
-    }
-    let bytes = fs::read(&target)?;
+    };
+    let bytes = fs::read(&source)?;
     let parsed: PersistedState = serde_json::from_slice(&bytes)?;
     Ok(parsed)
+}
+
+pub fn write_window_geometry_atomic(dir: &Path, geom: &WindowGeometry) -> Result<(), AppError> {
+    let json = serde_json::to_vec_pretty(geom)?;
+    write_bytes_safely(dir, WINDOW_STATE_FILE_NAME, &json)
+}
+
+pub fn read_window_geometry(dir: &Path) -> Option<WindowGeometry> {
+    let target = dir.join(WINDOW_STATE_FILE_NAME);
+    let bytes = fs::read(target).ok()?;
+    serde_json::from_slice(&bytes).ok()
 }
 
 #[cfg(test)]
@@ -381,6 +473,23 @@ mod tests {
         state.settings.arrow_nav_mode = Some("page".to_string());
         state.settings.spread_cover_page = Some(true);
         state.settings.page_turn_sound = Some(true);
+        state.settings.page_footer_mode = Some("page-only".to_string());
+        state.settings.page_number_align = Some("center".to_string());
+        state.settings.extra.insert(
+            "futureToggle".to_string(),
+            serde_json::json!(true),
+        );
+        state.session = Some(OpenSessionState {
+            desk_mode: 2,
+            split_direction: "horizontal".to_string(),
+            split_ratio: 0.45,
+            focused_pane: "pane-2".to_string(),
+            tabs: vec![SessionTabRecord {
+                path: "C:\\Books\\novel.epub".to_string(),
+                pane_id: Some("pane-1".to_string()),
+                page: 12,
+            }],
+        });
         state.doc_view_prefs.insert(
             "doc-1".to_string(),
             DocumentViewPrefs {
@@ -450,6 +559,17 @@ mod tests {
         assert_eq!(loaded.settings.arrow_nav_mode.as_deref(), Some("page"));
         assert_eq!(loaded.settings.spread_cover_page, Some(true));
         assert_eq!(loaded.settings.page_turn_sound, Some(true));
+        assert_eq!(loaded.settings.page_footer_mode.as_deref(), Some("page-only"));
+        assert_eq!(loaded.settings.page_number_align.as_deref(), Some("center"));
+        assert_eq!(
+            loaded.settings.extra.get("futureToggle"),
+            Some(&serde_json::json!(true))
+        );
+        let sess = loaded.session.expect("session roundtrip");
+        assert_eq!(sess.desk_mode, 2);
+        assert_eq!(sess.focused_pane, "pane-2");
+        assert_eq!(sess.tabs.len(), 1);
+        assert_eq!(sess.tabs[0].page, 12);
         assert_eq!(loaded.doc_view_prefs["doc-1"].layout, "spread");
         assert_eq!(loaded.doc_view_prefs["doc-1"].zoom, 1.25);
         assert_eq!(loaded.doc_view_prefs["doc-1"].fit_mode, "custom");
@@ -477,5 +597,29 @@ mod tests {
         assert_eq!(loaded.settings.tts_config.mode, "browser");
         assert!(loaded.bookmarks.is_empty());
         assert!(loaded.scroll_offsets.is_empty());
+        assert_eq!(loaded.settings.page_footer_mode.as_deref(), Some("classic"));
+        assert_eq!(loaded.settings.page_number_align.as_deref(), Some("outer"));
+    }
+
+    #[test]
+    fn recovers_state_from_backup_and_roundtrips_window_geometry() {
+        let temp = tempfile::tempdir().expect("create tempdir");
+        let mut state = PersistedState::default();
+        state.settings.theme = "sepia".to_string();
+        let raw = serde_json::to_vec_pretty(&state).expect("serialize");
+        fs::write(temp.path().join(format!("{STATE_FILE_NAME}.bak")), raw).expect("write bak");
+
+        let recovered = read_state(temp.path()).expect("recover from bak");
+        assert_eq!(recovered.settings.theme, "sepia");
+
+        let geom = WindowGeometry {
+            x: 120,
+            y: 80,
+            width: 1440,
+            height: 900,
+            maximized: true,
+        };
+        write_window_geometry_atomic(temp.path(), &geom).expect("write geom");
+        assert_eq!(read_window_geometry(temp.path()), Some(geom));
     }
 }

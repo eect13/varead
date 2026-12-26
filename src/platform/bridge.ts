@@ -50,14 +50,13 @@ export interface LoadedRawDocument {
   bytes: Uint8Array;
 }
 
-interface TauriDocumentPayload {
+interface TauriDocumentMeta {
   title: string;
   fileName: string;
   extension: string;
   format: DocumentFormat;
   sizeBytes: number;
   canonicalPath: string;
-  base64Bytes: string;
 }
 
 export function detectFormatFromName(fileName: string): DocumentFormat | null {
@@ -109,24 +108,17 @@ export function detectFormatFromName(fileName: string): DocumentFormat | null {
   }
 }
 
-function base64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const len = binary.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-
 export async function loadDocumentFromPath(path: string): Promise<LoadedRawDocument> {
-  const payload = await invoke<TauriDocumentPayload>('read_document_bytes', { path });
+  const [meta, buffer] = await Promise.all([
+    invoke<TauriDocumentMeta>('read_document_meta', { path }),
+    invoke<ArrayBuffer>('read_document_binary', { path }),
+  ]);
   return {
-    title: payload.title,
-    fileName: payload.fileName,
-    format: payload.format,
-    path: payload.canonicalPath,
-    bytes: base64ToBytes(payload.base64Bytes),
+    title: meta.title,
+    fileName: meta.fileName,
+    format: meta.format,
+    path: meta.canonicalPath,
+    bytes: new Uint8Array(buffer),
   };
 }
 
@@ -439,6 +431,10 @@ function mergeState(raw: Partial<PersistedState> | null | undefined): PersistedS
     positions,
     scrollOffsets,
     docViewPrefs,
+    session:
+      raw.session && typeof raw.session === 'object' && Array.isArray(raw.session.tabs)
+        ? raw.session
+        : undefined,
   };
 }
 
