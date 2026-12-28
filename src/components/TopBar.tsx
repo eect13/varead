@@ -231,6 +231,28 @@ export const TopBar: React.FC<TopBarProps> = ({
         </nav>
 
         <div className="tabbar-actions">
+          {!activeDoc && (
+            <>
+              <button
+                className={`tool-btn tool-btn-icon ${sidebarOpen ? 'active' : ''}`}
+                onClick={onToggleSidebar}
+                title="Toggle Library Sidebar (Ctrl+B)"
+                aria-label="Toggle Sidebar"
+                aria-pressed={sidebarOpen}
+              >
+                <PanelLeft size={14} />
+              </button>
+              <button
+                className={`tool-btn tool-btn-icon ${settingsOpen ? 'active' : ''}`}
+                onClick={(e) => onToggleSettings(e.currentTarget)}
+                title="Theme, Typography & Voices"
+                aria-label="Settings"
+                aria-pressed={settingsOpen}
+              >
+                <SlidersHorizontal size={14} />
+              </button>
+            </>
+          )}
           <button
             className="tool-btn"
             onClick={onOpenFile}
@@ -241,20 +263,22 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
 
           {/* 1 / 2 / 3 / 4 Pane Reading Desk Switcher */}
-          <div className="desk-switcher hide-sm" role="group" aria-label="Reading desk pane count">
-            {DESK_MODES.map((m) => (
-              <button
-                key={m}
-                className={`desk-mode-btn ${deskMode === m ? 'active' : ''}`}
-                onClick={() => onSetDeskMode(m)}
-                title={`${m}-Pane Reading Desk`}
-                aria-label={`${m}-pane reading desk`}
-                aria-pressed={deskMode === m}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
+          {activeDoc && (
+            <div className="desk-switcher hide-sm" role="group" aria-label="Reading desk pane count">
+              {DESK_MODES.map((m) => (
+                <button
+                  key={m}
+                  className={`desk-mode-btn ${deskMode === m ? 'active' : ''}`}
+                  onClick={() => onSetDeskMode(m)}
+                  title={`${m}-Pane Reading Desk`}
+                  aria-label={`${m}-pane reading desk`}
+                  aria-pressed={deskMode === m}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          )}
 
           <button
             className="tool-btn tool-btn-icon"
@@ -264,18 +288,21 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <SquareTerminal size={14} />
           </button>
-          <button
-            className="tool-btn tool-btn-icon"
-            onClick={onToggleZen}
-            title="Zen Mode (Z / F11)"
-            aria-label="Zen Mode"
-          >
-            <Maximize2 size={14} />
-          </button>
+          {activeDoc && (
+            <button
+              className="tool-btn tool-btn-icon"
+              onClick={onToggleZen}
+              title="Zen Mode (Z / F11)"
+              aria-label="Zen Mode"
+            >
+              <Maximize2 size={14} />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Row 2: Gestalt Proximity-Grouped Reader Toolbar */}
+      {/* Row 2: Reader Toolbar (shown only when a document is open so Home stays quiet) */}
+      {activeDoc && (
       <div className="toolbar" role="toolbar" aria-label="Reader controls">
         {/* Cluster 1: Sidebar + Page Stepper */}
         <div className="toolbar-group">
@@ -548,6 +575,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         </div>
       </div>
+      )}
     </header>
   );
 };

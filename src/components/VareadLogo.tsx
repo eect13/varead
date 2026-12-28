@@ -7,9 +7,9 @@ interface VareadLogoProps {
 }
 
 /**
- * Varead brand emblem — two-layer wireframe open book on a deep charcoal-navy
- * squircle, centered around a full-height bold emerald-teal "V" whose apex
- * forms the book's spine.
+ * Varead brand emblem (Concept C — Swiss Editorial Monochrome):
+ * ink-black geometric open book on warm stone whose central negative space
+ * forms a crisp letter "V".
  */
 export const VareadLogo: React.FC<VareadLogoProps> = ({
   size = 24,
@@ -26,49 +26,18 @@ export const VareadLogo: React.FC<VareadLogoProps> = ({
         aria-hidden="true"
         style={{ display: 'block', flexShrink: 0 }}
       >
-        {/* Deep charcoal-navy squircle badge */}
-        <rect x="3" y="3" width="58" height="58" rx="15.5" fill="#111a23" />
-
-        {/* Outer stepped wireframe cover layer */}
+        <rect x="3" y="3" width="58" height="58" rx="15" fill="#ebe6dc" stroke="#d5cfc3" strokeWidth="0.9" />
         <path
-          d="M16.4 21.8 L14.4 21.8 Q12.4 21.8 12.4 23.8 L12.4 39.2 Q12.4 42.2 15.6 42.6 C21.8 43.3 27.2 44.6 32.0 48.0"
-          fill="none"
-          stroke="#ecf7f6"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          d="M12.0 21.8 L27.6 26.8 L32.0 47.0 L36.4 26.8 L52.0 21.8 L46.0 42.6 L32.0 49.0 L18.0 42.6 Z"
+          fill="#14161a"
         />
         <path
-          d="M47.6 21.8 L49.6 21.8 Q51.6 21.8 51.6 23.8 L51.6 39.2 Q51.6 42.2 48.4 42.6 C42.2 43.3 36.8 44.6 32.0 48.0"
-          fill="none"
-          stroke="#ecf7f6"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
-        {/* Inner open-book spread */}
-        <path
-          d="M21.0 18.2 C18.8 18.2 16.4 18.8 16.4 20.6 L16.4 37.8 Q16.4 40.0 18.8 40.2 C23.6 40.7 28.0 42.6 32.0 47.4"
-          fill="none"
-          stroke="#ecf7f6"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          d="M15.6 22.0 L15.1 19.0 Q24.2 21.1 32.0 25.0 Q39.8 21.1 48.9 19.0 L48.4 22.0 L47.2 21.6 L47.4 20.6 Q40.2 22.4 32.0 26.6 Q23.8 22.4 16.6 20.6 L16.8 21.6 Z"
+          fill="#14161a"
         />
         <path
-          d="M43.0 18.2 C45.2 18.2 47.6 18.8 47.6 20.6 L47.6 37.8 Q47.6 40.0 45.2 40.2 C40.4 40.7 36.0 42.6 32.0 47.4"
-          fill="none"
-          stroke="#ecf7f6"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
-        {/* Full-height bold emerald-teal letter 'V' anchoring the spine */}
-        <polygon
-          points="21.0,18.2 26.6,18.2 32.0,34.4 37.4,18.2 43.0,18.2 32.0,48.0"
-          fill="#19ae9b"
+          d="M19.2 19.1 L18.7 16.2 Q25.8 18.2 32.0 22.6 Q38.2 18.2 45.3 16.2 L44.8 19.1 L43.6 18.7 L43.8 17.8 Q38.4 19.6 32.0 24.3 Q25.6 19.6 20.2 17.8 L20.4 18.7 Z"
+          fill="#14161a"
         />
       </svg>
       {showWordmark && <span className="varead-wordmark">Varead</span>}

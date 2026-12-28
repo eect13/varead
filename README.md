@@ -30,7 +30,7 @@ The app opens on a neutral **Home & Instructions Guide** listing all supported f
 - **Sentence Follow-Along Read Aloud** capsule with sentence preview, step buttons, speed, and voice selector
 
 ## Logo & Gestalt Design
-- **Wireframe Book + Central "V":** Minimal stroke-only open-book wireframe on a deep ink squircle with layered page contours and a bold teal-emerald **"V"** anchored inside the center spread so it stays crisp down to `16×16` favicon size.
+- **Concept C — Swiss Editorial Monochrome:** Ink-black geometric open book on a warm stone squircle with a hairline border (readable on both light and dark taskbars), whose central negative space forms a crisp letter **"V"**.
 - **Figure–Ground, Proximity & Common Region:** Four unified themes (`Paper`, `Sepia`, `Slate`, `OLED`) and four grouped toolbar clusters keep attention on the page.
 
 Icons regenerate from vector geometry via `node scripts/generate-icons.mjs` into `src-tauri/icons/`.

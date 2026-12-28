@@ -227,7 +227,8 @@ textarea:focus-visible {
 }
 [data-theme="slate"] .tab-format-dot.fmt-epub,
 [data-theme="oled"] .tab-format-dot.fmt-epub {
-  color: #6ce0a6;
+  background: rgba(120, 175, 148, 0.14);
+  color: #9ec9b3;
 }
 
 .tab-format-dot.fmt-cbz {
@@ -1631,8 +1632,14 @@ textarea:focus-visible {
 }
 
 .desk-mode-btn.active {
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+[data-theme="slate"] .desk-mode-btn.active,
+[data-theme="oled"] .desk-mode-btn.active {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--fg-primary);
 }
 
 /* 3-Pane and 4-Pane Reading Desk CSS Grid */

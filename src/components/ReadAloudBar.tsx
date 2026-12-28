@@ -608,7 +608,7 @@ export const ReadAloudBar: React.FC<ReadAloudBarProps> = ({
 
         <button
           className="tts-mode-badge active"
-          title="Read Aloud & Voices (System, Piper, Kokoro)"
+          title={`Voice engine: ${activeEngineSpec.label} — click to change`}
           onClick={() => onOpenVoiceSettings?.()}
         >
           {activeEngineSpec.shortLabel}
@@ -616,7 +616,7 @@ export const ReadAloudBar: React.FC<ReadAloudBarProps> = ({
 
         <button
           className={`tts-mode-badge ${autoAdvance ? 'active' : ''}`}
-          title="Continue to the next page automatically"
+          title={autoAdvance ? 'Auto-advance: ON (continues to next page)' : 'Auto-advance: OFF'}
           aria-pressed={autoAdvance}
           onClick={() => {
             const next = !autoAdvance;
@@ -624,7 +624,7 @@ export const ReadAloudBar: React.FC<ReadAloudBarProps> = ({
             onUpdateTtsConfig({ autoAdvance: next });
           }}
         >
-          Auto
+          {autoAdvance ? 'Auto On' : 'Auto Off'}
         </button>
 
         {(sleepRemainingSec !== null || ttsConfig.sleepTimerMinutes === -1) && (

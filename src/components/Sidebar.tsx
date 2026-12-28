@@ -228,13 +228,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="sidebar-scroll">
           {activeTab === 'library' && (
             <>
-              <button className="dropzone-card" onClick={onOpenFile}>
-                <FileUp size={18} style={{ color: 'var(--accent)' }} />
-                <span className="dropzone-title">Open or Drop Any E-Book</span>
-                <span className="dropzone-sub">
-                  PDF, EPUB, MOBI, AZW3, FB2, DOCX, RTF, HTML, XPS, CBZ/CBT, MD, TXT
-                </span>
-              </button>
+              {activeDoc || recents.length > 0 ? (
+                <button
+                  type="button"
+                  className="tool-btn"
+                  style={{ width: '100%', justifyContent: 'center', marginBottom: 10 }}
+                  onClick={onOpenFile}
+                >
+                  <FileUp size={14} style={{ color: 'var(--accent)' }} />
+                  <span>Open File…</span>
+                </button>
+              ) : (
+                <button className="dropzone-card" onClick={onOpenFile}>
+                  <FileUp size={18} style={{ color: 'var(--accent)' }} />
+                  <span className="dropzone-title">Open or Drop Any E-Book</span>
+                  <span className="dropzone-sub">
+                    PDF, EPUB, MOBI, AZW3, FB2, DOCX, RTF, HTML, XPS, CBZ/CBT, MD, TXT
+                  </span>
+                </button>
+              )}
 
               <div className="sidebar-section-label">
                 <span>Library &amp; Recents</span>

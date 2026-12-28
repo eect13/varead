@@ -397,7 +397,7 @@ export const ReaderPane: React.FC<ReaderPaneProps> = ({
     : Math.max(240, bookFrameMaxW - bookPadX * 2);
   const bookClipW = isBookSpread ? bookColW * 2 + bookGap : bookColW;
   const bookFrameOuterW = bookClipW + bookPadX * 2;
-  const bookFrameOuterH = Math.max(340, Math.floor(viewportSize.height - 28));
+  const bookFrameOuterH = Math.max(340, Math.floor(viewportSize.height - (ttsOpen ? 104 : 42)));
   const bookClipH = Math.max(240, bookFrameOuterH - bookPadY * 2 - bookFooterH);
   const bookColStride = bookColW + bookGap;
   const bookStepCols = isBookSpread ? 2 : 1;
